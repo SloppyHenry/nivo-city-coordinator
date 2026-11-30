@@ -4,7 +4,7 @@ Stand 2026-11-30. **Nichts davon ist gebaut.** Gehört zum Multiplayer (Etappe G
 
 ## 1. Entschieden
 
-Im Spiel gibt es unter **Multiplayer** einen Menüeintrag, mit dem man sich **direkt mit einem Server verbindet** oder **Server sucht** und sieht, **welche gerade aktiv sind**. Alles Weitere ist **Vorschlag**.
+Im Spiel gibt es unter **Multiplayer** einen Menüeintrag, mit dem man sich **direkt mit einem Server verbindet** oder **Server sucht** und sieht, **welche gerade aktiv sind**. Die **zentrale Serverliste betreibt der Entwickler des Spiels selbst** (entschieden 2026-11-30). Alles Weitere ist **Vorschlag**.
 
 ## 2. Menü
 
@@ -34,6 +34,7 @@ Je Server: Name, Beschreibung, Spieler online / Höchstzahl, Ping, Registrierung
 
 Reihenfolge: Direkt verbinden und Meine Server (G12b) → Heimnetz (G12c) → Listendienst, sobald Server im Internet stehen.
 
+Als Betreiber der Liste fallen dort Serveradressen und IP-Adressen der Anfragenden an: Er braucht einen eigenen Datenschutzhinweis und Löschfristen.
+
 Offen:
-1. Wer betreibt den Listendienst? Vorschlag: der Entwickler des Spiels, eine Liste für alle.
-2. Prüft der Listendienst die Server (z. B. Rückfrage, Sperrliste)?
+1. Prüft der Listendienst die Server (z. B. Rückfrage, Sperrliste)?
