@@ -6,6 +6,12 @@ Stand 2026-11-30. **Nichts davon ist gebaut.** Umsetzung mit dem Multiplayer (Et
 
 - Auf einem Server meldet man sich mit **Benutzername und Passwort** an.
 - Geld, Besitz und Figur liegen beim Server (`SPIELKONZEPT.md` Abschnitt 10).
+- **Passwort zurücksetzen** geht auf beiden Wegen: durch den Serverbetreiber und selbst per E-Mail.
+- **Registrierung ist einstellbar:** offen oder nur mit Einladung. Zurzeit **nur mit Einladung**.
+- **Ein Konto je Server**, kein zentraler Kontodienst.
+- **Mehrere Figuren je Konto.**
+- **Datenschutz wird eingebaut:** Hinweis, Konto löschen, Datenauskunft.
+- Der Server bekommt eine **Web-Oberfläche** zur Verwaltung (`docs/SERVER_VERWALTUNG.md`).
 
 Alles Weitere in diesem Dokument ist **Vorschlag** und vor der Umsetzung zu bestätigen.
 
@@ -14,28 +20,53 @@ Alles Weitere in diesem Dokument ist **Vorschlag** und vor der Umsetzung zu best
 | | Einzelspieler | Server (Freunde, dauerhafte Stadt) |
 |---|---|---|
 | Anmeldung | keine, `spieler_id` = `"lokal"` | Benutzername und Passwort |
-| Spielstand | lokale Datei, Speicherplätze, F5/F9 | je Konto beim Server, der Server speichert selbst |
-| Laden durch den Spieler | ja | nein: nach der Anmeldung ist man im letzten Stand |
+| Spielstand | lokale Datei, Speicherplätze, F5/F9 | je Figur beim Server, der Server speichert selbst |
+| Laden durch den Spieler | ja | nein: nach der Figurenwahl ist man im letzten Stand |
 
 Lokale Stände werden **nicht** auf einen Server übernommen, weil man sie auf dem eigenen Rechner ändern kann. Höchstens Name und Aussehen dürfen beim Anlegen der Figur mitkommen.
 
 ## 3. Ablauf
 
-1. Hauptmenü „Mit Server verbinden“: Adresse, Benutzername, Passwort; Verweis „Konto anlegen“.
+1. Hauptmenü „Mit Server verbinden“: Adresse, Benutzername, Passwort; „Konto anlegen“ und „Passwort vergessen“.
 2. Der Client baut eine **verschlüsselte** Verbindung auf (`NetLink`: ENet mit DTLS oder WebSocket mit TLS). Ohne Verschlüsselung wird kein Passwort gesendet.
 3. `registrieren` oder `anmelden` → `angemeldet` (mit Sitzungstoken) oder `fehler`.
-4. Der Server **bindet die Konto-ID an die Verbindung**. Danach `hallo` → `willkommen` wie heute; eine `spieler_id` aus der Nachricht wird nicht mehr geglaubt.
-5. Hat das Konto noch keine Figur, öffnet sich der Charakter-Editor (G2).
+4. Der Server **bindet die Konto-ID an die Verbindung**.
+5. **Figurenwahl:** Figur wählen, neu anlegen (Charakter-Editor aus G2) oder löschen. Erst die Wahl legt die `spieler_id` der Verbindung fest (= Figur-ID); eine `spieler_id` aus der Nachricht wird nicht mehr geglaubt. Danach `hallo` → `willkommen` wie heute.
 6. Beim nächsten Start meldet das gespeicherte Token an, ohne Passwort. „Abmelden“ macht es ungültig.
 
-Neue Nachrichtenarten: `registrieren`, `anmelden` (Passwort oder Token), `angemeldet`, `abmelden`, `passwort_aendern`.
+Neue Nachrichtenarten: `registrieren`, `anmelden` (Passwort oder Token), `angemeldet`, `abmelden`, `passwort_aendern`, `passwort_vergessen`, `figuren`, `figur_anlegen`, `figur_waehlen`, `figur_loeschen`, `konto_auskunft`, `konto_loeschen`.
+
+### Registrierung und Einladungen
+
+- Servereinstellung `registrierung`: `einladung` (Standard) oder `offen`.
+- Bei `einladung` verlangt „Konto anlegen“ einen Einladungscode. Codes erzeugt der Betreiber in der Web-Oberfläche; Vorschlag: einmal gültig, Ablauf nach 7 Tagen, widerrufbar.
+- Bei `offen` gelten die Begrenzungen aus Abschnitt 5; vorher muss der Datenschutzhinweis hinterlegt sein.
+
+### Passwort zurücksetzen
+
+| Weg | Ablauf |
+|---|---|
+| Betreiber | In der Web-Oberfläche einen Einmal-Code erzeugen und dem Spieler geben; beim Anmelden damit muss ein neues Passwort gesetzt werden. Der Betreiber sieht nie ein Passwort. |
+| E-Mail | „Passwort vergessen“ schickt einen Code an die hinterlegte Adresse (einmal gültig, 30 Minuten). Die Antwort verrät nicht, ob es das Konto gibt. |
+
+Die E-Mail-Adresse ist freiwillig (Vorschlag); ohne sie bleibt nur der Weg über den Betreiber. Sie wird per Code bestätigt. Der Versand braucht einen SMTP-Zugang in den Servereinstellungen; ist keiner eingetragen, ist der E-Mail-Weg ausgeblendet. Nach jedem Zurücksetzen verfallen alle Tokens.
+
+### Figuren
+
+- Höchstzahl je Konto einstellbar (Vorschlag: 3).
+- Geld, Besitz, Lage, Ansehen und Akte gehören zur **Figur**.
+- Je Konto ist immer nur eine Figur online.
+- Missbrauch beachten: Figuren anlegen, Startgeld weitergeben, löschen. Vorschlag: Wartezeit nach dem Löschen, keine Übergabe von Geld zwischen eigenen Figuren.
 
 ## 4. Speicherung beim Server
 
 ```
 user://server/
-├── konten/<konto_id>.json        Benutzername, Passwort-Hash, Salt, Verfahren und Parameter, Token-Hashes
-└── spieler/<konto_id>/stand.json profil, geld, spieler (Lage)
+├── einstellungen.json                      Servereinstellungen (SMTP-Passwort besonders schützen)
+├── einladungen.json                        Hashes der Codes, Ablauf, verbraucht von
+├── konten/<konto_id>.json                  Benutzername, E-Mail, Passwort-Hash, Salt, Verfahren und Parameter,
+│                                           Token-Hashes, Sperre, bestätigter Datenschutzhinweis
+└── spieler/<konto_id>/<figur_id>.json      profil, geld, spieler (Lage)
 ```
 
 - Die Uhr gehört zur Welt, nicht zum Konto.
@@ -53,16 +84,22 @@ user://server/
 - Bei `passwort_aendern` verfallen alle anderen Tokens.
 - Eine zweite Anmeldung desselben Kontos trennt die ältere Verbindung.
 
-## 6. Was der Stand nach G1 dafür braucht
+## 6. Datenschutz
+
+- **Hinweis:** Beim Anlegen des Kontos anzeigen und bestätigen lassen; Version und Zeitpunkt speichern, bei Änderung erneut zeigen. Den Text trägt der Betreiber ein; rechtlich prüfen lässt ihn der Betreiber.
+- **Datensparsamkeit:** Pflicht sind nur Benutzername und Passwort. IP-Adressen nur für Schutz vor Missbrauch und in Protokollen, Löschung nach 7 Tagen (einstellbar).
+- **Datenauskunft:** im Spiel und durch den Betreiber; eine JSON-Datei mit Konto, Figuren, Buchungen und Protokolleinträgen, ohne Hashes.
+- **Konto löschen:** im Spiel (mit Passwort) und durch den Betreiber; entfernt Konto, E-Mail, Tokens und alle Figuren. Protokolle behalten höchstens eine ID ohne Namen. Auch in Sicherungen läuft die Aufbewahrung ab.
+
+## 7. Was der Stand nach G1 dafür braucht
 
 - `ServerCore.handle` bekommt die Verbindung als Absender mitgeteilt; nur angemeldete Verbindungen dürfen spielen.
 - `ServerCore` trennt die Spieler schon nach ID; neu ist das Speichern je Konto statt `GameHost.snapshot()`.
 - Anmeldung in eigene Klassen (`src/game/server/auth/`), nicht in `ServerCore`.
 
-## 7. Offen
+## 8. Offen
 
-1. Passwort vergessen: Setzt der Serverbetreiber zurück (Vorschlag, keine E-Mail nötig) oder gibt es E-Mail-Versand?
-2. Darf sich jeder registrieren, oder braucht es eine Einladung (Vorschlag für Freundes-Server)?
-3. Ein Konto je Server (Vorschlag) oder ein gemeinsames Konto für alle Server (braucht einen zentralen Dienst)?
-4. Mehrere Figuren je Konto?
-5. Öffentlicher Betrieb: Datenschutzhinweis, Konto löschen, Datenauskunft.
+1. Hash-Verfahren und Aufbau (Abschnitt 5, `SERVER_VERWALTUNG.md` Abschnitt 4).
+2. E-Mail-Adresse freiwillig (Vorschlag) oder Pflicht?
+3. Höchstzahl der Figuren je Konto (Vorschlag 3).
+4. Gehören Ansehen und Akte zur Figur (Vorschlag) oder zum Konto? Sonst entgeht man Strafen durch Figurenwechsel.
