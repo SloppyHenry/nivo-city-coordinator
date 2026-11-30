@@ -28,7 +28,7 @@ Lokale Stände werden **nicht** auf einen Server übernommen, weil man sie auf d
 
 ## 3. Ablauf
 
-1. Hauptmenü „Mit Server verbinden“: Adresse, Benutzername, Passwort; „Konto anlegen“ und „Passwort vergessen“.
+1. Hauptmenü „Multiplayer“: Server wählen (`SERVERLISTE.md`), dann Benutzername und Passwort; „Konto anlegen“ und „Passwort vergessen“.
 2. Das Spiel meldet sich per **HTTPS beim Verwaltungsdienst** an (oder legt ein Konto an) und bekommt ein Sitzungstoken. Ohne Verschlüsselung wird kein Passwort gesendet.
 3. Das Spiel baut die verschlüsselte Verbindung zum **Spielserver** auf (`NetLink`: ENet mit DTLS oder WebSocket mit TLS) und zeigt mit `anmelden` nur das Token.
 4. Der Spielserver fragt den Dienst über die lokale Verbindung, zu welchem Konto das Token gehört, und **bindet die Konto-ID an die Verbindung** → `angemeldet` oder `fehler`.
@@ -68,7 +68,7 @@ Die E-Mail-Adresse ist freiwillig (Vorschlag); ohne sie bleibt nur der Weg über
 ## 4. Speicherung
 
 ```
-Verwaltungsdienst (eigene Datenbank)
+Verwaltungsdienst (MariaDB)
 ├── Servereinstellungen zu Konten, E-Mail (SMTP-Passwort besonders schützen), Datenschutzhinweis
 ├── Einladungen      Hashes der Codes, Ablauf, verbraucht von
 ├── Konten           Benutzername, E-Mail, Passwort-Hash, Salt und Parameter, Token-Hashes, Sperre,
@@ -111,7 +111,7 @@ Spielserver (user://server/)
 
 ## 8. Offen
 
-1. Sprache, Datenbank und Ort des Dienstes (`SERVER_VERWALTUNG.md` Abschnitt 6).
+1. Rollen der Verwaltung (`SERVER_VERWALTUNG.md` Abschnitt 6).
 2. E-Mail-Adresse freiwillig (Vorschlag) oder Pflicht?
 3. Höchstzahl der Figuren je Konto (Vorschlag 3).
 4. Gehören Ansehen und Akte zur Figur (Vorschlag) oder zum Konto? Sonst entgeht man Strafen durch Figurenwechsel.
