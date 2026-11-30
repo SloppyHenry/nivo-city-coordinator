@@ -14,6 +14,8 @@ Stand 2026-11-30. **Nichts davon ist gebaut.** Umsetzung mit dem Multiplayer (Et
 - Der Server bekommt eine **Web-Oberfläche** zur Verwaltung (`docs/SERVER_VERWALTUNG.md`).
 - **Eigener Verwaltungsdienst** neben dem Spielserver: Er führt Konten, prüft Passwörter, verschickt E-Mails und liefert die Web-Oberfläche. Regeln und Figuren bleiben beim Spielserver.
 
+- Die Verbindung zwischen Client und Server ist **verschlüsselt** (`SERVER_VERWALTUNG.md` Abschnitt 3).
+
 Alles Weitere in diesem Dokument ist **Vorschlag** und vor der Umsetzung zu bestätigen.
 
 ## 2. Einzelspieler und Server
