@@ -1146,10 +1146,13 @@ name = "npv-liste"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "hex",
  "http-body-util",
+ "rand 0.8.8",
  "reqwest",
  "serde",
  "serde_json",
+ "sha2",
  "tokio",
  "tower",
  "tracing",

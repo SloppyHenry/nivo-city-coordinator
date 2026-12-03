@@ -13,8 +13,14 @@ use std::sync::{Arc, Mutex};
 
 /// Ohne neue Meldung verschwindet ein Eintrag nach dieser Zeit.
 pub const ABLAUF: i64 = 180;
-/// So viele Meldungen je Adresse und Minute.
+/// So viele Meldungen je Absender-IP und Minute.
 const MELDUNGEN_JE_MINUTE: u32 = 6;
+/// So viele Meldungen je gemeldeter Server-Adresse und Minute.
+const JE_ADRESSE_MINUTE: u32 = 3;
+/// Das Server-Token gilt nach der letzten Meldung noch so lange.
+pub const TOKEN_GILT: i64 = ABLAUF + 24 * 3600;
+/// Kopf `Cache-Control` der Liste (Lesepfad cachebar).
+pub const CACHE: &str = "public, max-age=10";
 pub const MAX_EINTRAEGE: usize = 2000;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -27,6 +33,9 @@ pub struct Eintrag {
     pub karte: String,
     pub passwort: bool,
     pub version: String,
+    /// Kurzangaben zu den Serverregeln (`SERVERREGELN.md`), z. B. „pvp_aus“.
+    #[serde(default)]
+    pub regeln: Vec<String>,
     #[serde(default)]
     pub gesehen: i64,
 }
@@ -35,8 +44,26 @@ pub struct Eintrag {
 pub struct Liste {
     /// Adresse des Spielservers → Eintrag.
     eintraege: HashMap<String, Eintrag>,
-    /// Absender → (Minute, Anzahl).
+    /// Absender bzw. `@adresse` → (Minute, Anzahl).
     bremse: HashMap<String, (i64, u32)>,
+    /// Adresse → (SHA-256 des Server-Tokens, gültig bis).
+    tokens: HashMap<String, (String, i64)>,
+}
+
+/// Abgelehnte Meldung: HTTP-Status und Text.
+#[derive(Debug, PartialEq)]
+pub struct Ablehnung(pub u16, pub &'static str);
+
+fn sha256_hex(t: &str) -> String {
+    use sha2::Digest;
+    hex::encode(sha2::Sha256::digest(t.as_bytes()))
+}
+
+fn neues_token() -> String {
+    use rand::RngCore;
+    let mut b = [0u8; 32];
+    rand::thread_rng().fill_bytes(&mut b);
+    hex::encode(b)
 }
 
 pub type Geteilt = Arc<Mutex<Liste>>;
@@ -70,32 +97,59 @@ pub fn pruefen(v: &Value) -> Result<Eintrag, &'static str> {
         karte: text(v, "karte", 40),
         passwort: v["passwort"].as_bool().unwrap_or(false),
         version: text(v, "version", 20),
+        regeln: regeln(v),
         gesehen: 0,
     })
 }
 
+fn regeln(v: &Value) -> Vec<String> {
+    let liste = v["regeln"].as_array().cloned().unwrap_or_default();
+    liste
+        .iter()
+        .filter_map(|r| r.as_str())
+        .take(10)
+        .map(|r| r.chars().filter(|c| c.is_alphanumeric() || *c == '_').take(30).collect())
+        .collect()
+}
+
 impl Liste {
-    pub fn melden(&mut self, absender: &str, mut e: Eintrag, t: i64) -> Result<(), &'static str> {
-        let b = self.bremse.entry(absender.to_string()).or_insert((t / 60, 0));
+    fn zaehlen(&mut self, schluessel: &str, grenze: u32, t: i64) -> bool {
+        let b = self.bremse.entry(schluessel.to_string()).or_insert((t / 60, 0));
         if b.0 != t / 60 {
             *b = (t / 60, 0);
         }
         b.1 += 1;
-        if b.1 > MELDUNGEN_JE_MINUTE {
-            return Err("zu viele Meldungen");
+        b.1 <= grenze
+    }
+
+    /// Meldung annehmen. Die erste Meldung einer Adresse bekommt ein neues Server-Token
+    /// (Rückgabe), jede weitere muss es mitschicken.
+    pub fn melden(&mut self, absender: &str, mut e: Eintrag, token: &str, t: i64) -> Result<Option<String>, Ablehnung> {
+        if !self.zaehlen(absender, MELDUNGEN_JE_MINUTE, t)
+            || !self.zaehlen(&format!("@{}", e.adresse), JE_ADRESSE_MINUTE, t)
+        {
+            return Err(Ablehnung(429, "zu viele Meldungen"));
         }
         self.aufraeumen(t);
+        let neu = match self.tokens.get(&e.adresse) {
+            Some((hash, _)) if *hash != sha256_hex(token) => return Err(Ablehnung(403, "Server-Token falsch")),
+            Some(_) => None,
+            None => Some(neues_token()),
+        };
         if self.eintraege.len() >= MAX_EINTRAEGE && !self.eintraege.contains_key(&e.adresse) {
-            return Err("Liste voll");
+            return Err(Ablehnung(503, "Liste voll"));
         }
+        let hash = neu.as_deref().map_or_else(|| sha256_hex(token), sha256_hex);
+        self.tokens.insert(e.adresse.clone(), (hash, t + TOKEN_GILT));
         e.gesehen = t;
         self.eintraege.insert(e.adresse.clone(), e);
-        Ok(())
+        Ok(neu)
     }
 
     pub fn aufraeumen(&mut self, t: i64) {
         self.eintraege.retain(|_, e| t - e.gesehen < ABLAUF);
         self.bremse.retain(|_, (m, _)| *m >= t / 60 - 1);
+        self.tokens.retain(|_, (_, bis)| *bis > t);
     }
 
     pub fn alle(&mut self, t: i64) -> Vec<Eintrag> {
@@ -114,9 +168,9 @@ pub fn router(liste: Geteilt) -> Router {
         .with_state(liste)
 }
 
-async fn server(State(l): State<Geteilt>) -> Json<Value> {
+async fn server(State(l): State<Geteilt>) -> impl axum::response::IntoResponse {
     let alle = l.lock().unwrap_or_else(|e| e.into_inner()).alle(jetzt());
-    Json(json!({"server": alle}))
+    ([(axum::http::header::CACHE_CONTROL, CACHE)], Json(json!({"server": alle})))
 }
 
 async fn melden(
@@ -124,11 +178,15 @@ async fn melden(
     ConnectInfo(von): ConnectInfo<SocketAddr>,
     Json(v): Json<Value>,
 ) -> (StatusCode, Json<Value>) {
-    let ergebnis =
-        pruefen(&v).and_then(|e| l.lock().unwrap_or_else(|x| x.into_inner()).melden(&von.ip().to_string(), e, jetzt()));
+    let token = v["token"].as_str().unwrap_or("").to_string();
+    let ergebnis = pruefen(&v)
+        .map_err(|t| Ablehnung(400, t))
+        .and_then(|e| l.lock().unwrap_or_else(|x| x.into_inner()).melden(&von.ip().to_string(), e, &token, jetzt()));
     match ergebnis {
-        Ok(()) => (StatusCode::OK, Json(json!({"ok": true}))),
-        Err(t) => (StatusCode::BAD_REQUEST, Json(json!({"text": t}))),
+        Ok(neu) => (StatusCode::OK, Json(json!({"ok": true, "token": neu}))),
+        Err(Ablehnung(code, t)) => {
+            (StatusCode::from_u16(code).unwrap_or(StatusCode::BAD_REQUEST), Json(json!({"text": t})))
+        }
     }
 }
 
@@ -143,15 +201,31 @@ mod tests {
     #[test]
     fn melden_ablauf_und_bremse() {
         let mut l = Liste::default();
-        l.melden("1.2.3.4", pruefen(&meldung("wss://a.example.org")).unwrap(), 1000).unwrap();
+        l.melden("1.2.3.4", pruefen(&meldung("wss://a.example.org")).unwrap(), "", 1000).unwrap();
         let alle = l.alle(1000);
         assert_eq!(alle[0].name, "Nachtstadt");
         assert!(l.alle(1000 + ABLAUF).is_empty(), "ohne Meldung weg");
         for i in 0..6 {
-            l.melden("9.9.9.9", pruefen(&meldung(&format!("ws://h{i}:1"))).unwrap(), 2000).unwrap();
+            l.melden("9.9.9.9", pruefen(&meldung(&format!("ws://h{i}:1"))).unwrap(), "", 2000).unwrap();
         }
-        assert!(l.melden("9.9.9.9", pruefen(&meldung("ws://x:1")).unwrap(), 2000).is_err());
-        assert!(l.melden("9.9.9.9", pruefen(&meldung("ws://x:1")).unwrap(), 2060).is_ok());
+        assert_eq!(l.melden("9.9.9.9", pruefen(&meldung("ws://x:1")).unwrap(), "", 2000).unwrap_err().0, 429);
+        assert!(l.melden("9.9.9.9", pruefen(&meldung("ws://x:1")).unwrap(), "", 2060).is_ok());
+    }
+
+    #[test]
+    fn token_schuetzt_die_adresse() {
+        let mut l = Liste::default();
+        let e = || pruefen(&meldung("wss://b.example.org")).unwrap();
+        let token = l.melden("1.1.1.1", e(), "", 0).unwrap().expect("erstes Token");
+        assert_eq!(l.melden("6.6.6.6", e(), "falsch", 61).unwrap_err(), Ablehnung(403, "Server-Token falsch"));
+        assert_eq!(l.melden("1.1.1.1", e(), &token, 122), Ok(None));
+        assert!(l.melden("6.6.6.6", e(), "", 122 + TOKEN_GILT).unwrap().is_some(), "verfallen: neu vergeben");
+    }
+
+    #[test]
+    fn regeln_begrenzt() {
+        let v = json!({"regeln": ["pvp_aus", "<b>x</b>", 5]});
+        assert_eq!(regeln(&v), vec!["pvp_aus".to_string(), "bxb".to_string()]);
     }
 
     #[test]
