@@ -1147,6 +1147,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "http-body-util",
+ "reqwest",
  "serde",
  "serde_json",
  "tokio",
@@ -1168,6 +1169,7 @@ dependencies = [
  "hmac",
  "http-body-util",
  "lettre",
+ "npv-liste",
  "pbkdf2",
  "rand 0.8.8",
  "reqwest",
