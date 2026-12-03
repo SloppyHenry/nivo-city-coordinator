@@ -5,10 +5,11 @@ Stand 2026-11-30. **Nichts davon ist gebaut.** Umsetzung mit dem Multiplayer (Et
 ## 1. Entschieden
 
 - Auf einem Server meldet man sich mit **Benutzername und Passwort** an.
+- **Anmeldemaske beim Spielstart, auch im Einzelspieler** (entschieden 2026-12-03): Registrieren mit Benutzername, E-Mail, Passwort, Passwort bestätigen; Anmelden mit Benutzername oder E-Mail und Passwort. Die E-Mail dient zum Zurücksetzen des Passworts.
 - Geld, Besitz und Figur liegen beim Server (`SPIELKONZEPT.md` Abschnitt 10).
 - **Passwort zurücksetzen** geht auf beiden Wegen: durch den Serverbetreiber und selbst per E-Mail.
 - **Registrierung ist einstellbar:** offen oder nur mit Einladung. Zurzeit **nur mit Einladung**.
-- **Ein Konto je Server**, kein zentraler Kontodienst.
+- ~~Ein Konto je Server, kein zentraler Kontodienst.~~ **Ersetzt am 2026-12-03:** **Zentrale Identität beim Koordinator** (Benutzername, E-Mail, Passwort, Zurücksetzen per E-Mail, weltweit eindeutige Namen). Er stellt nach der Anmeldung ein signiertes Token aus (Ed25519, kurze Laufzeit, Erneuerung); Spielserver prüfen es selbst mit dem öffentlichen Schlüssel, ohne Rückfrage. Alles Spielbezogene bleibt **je Server**: Figuren, Geld, Besitz, Rollen, Bann und Whitelist. Zusätzlich ist eine globale Sperre beim Koordinator möglich. Ausnahme **Offline/LAN**: private Server und Einzelspieler ohne Netz nutzen lokale Konten.
 - **Mehrere Figuren je Konto.**
 - **Datenschutz wird eingebaut:** Hinweis, Konto löschen, Datenauskunft.
 - Der Server bekommt eine **Web-Oberfläche** zur Verwaltung (`docs/SERVER_VERWALTUNG.md`).
@@ -22,7 +23,7 @@ Alles Weitere in diesem Dokument ist **Vorschlag** und vor der Umsetzung zu best
 
 | | Einzelspieler | Server (Freunde, dauerhafte Stadt) |
 |---|---|---|
-| Anmeldung | keine, `spieler_id` = `"lokal"` | Benutzername und Passwort |
+| Anmeldung | Anmeldemaske wie am Server, Konto lokal beim eingebauten Server (entschieden 2026-12-03, ersetzt „keine“) | Benutzername und Passwort |
 | Spielstand | lokale Datei, Speicherplätze, F5/F9 | je Figur beim Server, der Server speichert selbst |
 | Laden durch den Spieler | ja | nein: nach der Figurenwahl ist man im letzten Stand |
 
