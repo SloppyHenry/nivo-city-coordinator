@@ -1,5 +1,6 @@
 # Öffentliche Serverliste. Start aus deploy/ (oder per deploy/install.sh):
 #   docker compose up -d --build
+name: lowlight-coordinator
 services:
   liste:
     build:
