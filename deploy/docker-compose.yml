@@ -1,0 +1,12 @@
+# Öffentliche Serverliste. Start aus deploy/ (oder per deploy/install.sh):
+#   docker compose up -d --build
+services:
+  liste:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.liste
+    image: neonpixel-liste:latest
+    init: true
+    restart: unless-stopped
+    ports:
+      - "${NPL_BIND:-0.0.0.0}:${NPL_PORT:-24570}:24570"

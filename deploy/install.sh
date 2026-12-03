@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# Installiert die Serverliste (Docker) auf einem Linux-Server als systemd-Dienst.
+#   sudo deploy/install.sh [--port 24570] [--ziel /opt/lowlight-coordinator]
+#   sudo deploy/install.sh --entfernen
+set -euo pipefail
+QUELLE="$(cd "$(dirname "$0")/.." && pwd)"
+ZIEL=/opt/lowlight-coordinator PORT="" ENTFERNEN=0
+DIENST=lowlight-coordinator
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --ziel) ZIEL="$2"; shift ;;
+    --port) PORT="$2"; shift ;;
+    --entfernen) ENTFERNEN=1 ;;
+    -h|--help) sed -n '2,5p' "$0"; exit 0 ;;
+    *) echo "Unbekannte Option: $1" >&2; exit 2 ;;
+  esac
+  shift
+done
+[ "$(id -u)" -eq 0 ] || { echo "Bitte mit sudo ausführen." >&2; exit 1; }
+[ "$(uname -s)" = Linux ] || { echo "Nur für Linux." >&2; exit 1; }
+
+if [ "$ENTFERNEN" -eq 1 ]; then
+  systemctl disable --now "$DIENST" 2>/dev/null || true
+  rm -f "/etc/systemd/system/$DIENST.service" && systemctl daemon-reload
+  [ -d "$ZIEL/deploy" ] && (cd "$ZIEL/deploy" && docker compose down) || true
+  rm -rf "$ZIEL"
+  echo "Entfernt."; exit 0
+fi
+
+if ! command -v docker >/dev/null; then
+  echo "Docker fehlt, installiere über get.docker.com …"
+  curl -fsSL https://get.docker.com | sh
+fi
+docker compose version >/dev/null 2>&1 || { echo "docker compose (v2) fehlt." >&2; exit 1; }
+systemctl enable --now docker
+
+mkdir -p "$ZIEL"
+if [ "$QUELLE" != "$ZIEL" ]; then
+  tar -C "$QUELLE" --exclude=./target --exclude=./.git --exclude=./deploy/.env -cf - . \
+    | tar -C "$ZIEL" -xf -
+fi
+ENV="$ZIEL/deploy/.env"
+touch "$ENV"
+[ -z "$PORT" ] || { sed -i '/^NPL_PORT=/d' "$ENV"; echo "NPL_PORT=$PORT" >>"$ENV"; }
+
+cat >"/etc/systemd/system/$DIENST.service" <<UNIT
+[Unit]
+Description=Lowlight Serverliste (Docker Compose)
+Requires=docker.service
+After=docker.service network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=$ZIEL/deploy
+ExecStart=/usr/bin/docker compose up -d --build --remove-orphans
+ExecStop=/usr/bin/docker compose down
+TimeoutStartSec=1800
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+systemctl daemon-reload
+systemctl enable "$DIENST"
+systemctl restart "$DIENST"
+p="$(sed -n 's/^NPL_PORT=//p' "$ENV")"
+echo "Installiert nach $ZIEL. Prüfen: curl http://127.0.0.1:${p:-24570}/health"
