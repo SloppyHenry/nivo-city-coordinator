@@ -1,16 +1,22 @@
-# Serverliste (Koordinator-Liste, Rust) für Neon Pixel City, G1e. Bauen aus dem Projektordner:
+# Koordinator (Serverliste, zentrale Konten, Terminal-Dashboard) für Lowlight.
+# Bauen aus dem Projektordner:
 #   docker build -f deploy/Dockerfile.liste -t neonpixel-liste .
 FROM rust:1-bookworm AS bau
 WORKDIR /bau
 COPY . ./
-RUN cargo build --release -p npv-liste
+# Wenig Kerne gleichzeitig: kleine Server haben oft nur 2 GB RAM.
+ENV CARGO_BUILD_JOBS=2
+RUN cargo build --release -p npv-liste --bins
 
 FROM debian:bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends curl \
     && rm -rf /var/lib/apt/lists/* \
-    && useradd --create-home --uid 10001 neon
-COPY --from=bau /bau/target/release/npv-liste /opt/liste/
-ENV NPL_ADRESSE=0.0.0.0:24570
+    && useradd --create-home --uid 10001 neon \
+    && mkdir -p /data && chown neon:neon /data
+COPY --from=bau /bau/target/release/npv-liste /bau/target/release/lowlight-dashboard /opt/liste/
+ENV NPL_ADRESSE=0.0.0.0:24570 NPL_ADMIN=127.0.0.1:24571 NPL_DATEN=/data \
+    PATH=/opt/liste:$PATH TERM=xterm-256color
+VOLUME /data
 USER neon
 EXPOSE 24570/tcp
 HEALTHCHECK --interval=15s --timeout=5s --retries=3 CMD ["curl", "-fsS", "http://127.0.0.1:24570/health"]

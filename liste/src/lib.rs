@@ -1,13 +1,20 @@
 //! Listendienst: Öffentliche Server melden sich jede Minute, Spiele holen die Liste.
-//! Er speichert keine Konten und keine Spielerdaten, nur die Meldungen im Speicher.
+//! Die Meldungen liegen nur im Speicher; Konten, Sperren und Verlauf in SQLite (`db`).
 #![warn(clippy::too_many_lines)]
+pub mod admin;
+pub mod api;
+pub mod db;
+pub mod konten;
+pub mod token;
+pub mod zentrale;
+
 use axum::extract::{ConnectInfo, State};
 use axum::http::StatusCode;
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
 
@@ -48,6 +55,8 @@ pub struct Liste {
     bremse: HashMap<String, (i64, u32)>,
     /// Adresse → (SHA-256 des Server-Tokens, gültig bis).
     tokens: HashMap<String, (String, i64)>,
+    /// Vom Betreiber gesperrte Server-Adressen (dauerhaft in `db`).
+    pub gesperrt: HashSet<String>,
 }
 
 /// Abgelehnte Meldung: HTTP-Status und Text.
@@ -130,6 +139,9 @@ impl Liste {
         {
             return Err(Ablehnung(429, "zu viele Meldungen"));
         }
+        if self.gesperrt.contains(&e.adresse) {
+            return Err(Ablehnung(403, "Server gesperrt"));
+        }
         self.aufraeumen(t);
         let neu = match self.tokens.get(&e.adresse) {
             Some((hash, _)) if *hash != sha256_hex(token) => return Err(Ablehnung(403, "Server-Token falsch")),
@@ -144,6 +156,13 @@ impl Liste {
         e.gesehen = t;
         self.eintraege.insert(e.adresse.clone(), e);
         Ok(neu)
+    }
+
+    /// Sperrt eine Adresse und nimmt sie sofort aus der Liste.
+    pub fn sperren(&mut self, adresse: &str) {
+        self.gesperrt.insert(adresse.to_string());
+        self.eintraege.remove(adresse);
+        self.tokens.remove(adresse);
     }
 
     pub fn aufraeumen(&mut self, t: i64) {

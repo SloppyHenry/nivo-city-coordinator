@@ -1,5 +1,6 @@
-# Öffentliche Serverliste. Start aus deploy/ (oder per deploy/install.sh):
+# Koordinator (Serverliste, zentrale Konten). Start aus deploy/ (oder per deploy/install.sh):
 #   docker compose up -d --build
+# Dashboard: deploy/lowlight-dashboard (bzw. docker exec -it lowlight-koordinator lowlight-dashboard)
 name: lowlight-coordinator
 services:
   liste:
@@ -7,7 +8,12 @@ services:
       context: ..
       dockerfile: deploy/Dockerfile.liste
     image: neonpixel-liste:latest
+    container_name: lowlight-koordinator
     init: true
     restart: unless-stopped
     ports:
       - "${NPL_BIND:-0.0.0.0}:${NPL_PORT:-24570}:24570"
+    volumes:
+      # Konten-Datenbank und Token-Schlüssel im Host-Ordner: sichern!
+      # Der Ordner muss uid 10001 (neon) gehören.
+      - "${NPL_DATENORDNER:-/lowlight-coordinator/daten}:/data"

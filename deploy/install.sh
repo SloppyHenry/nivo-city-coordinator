@@ -23,8 +23,8 @@ if [ "$ENTFERNEN" -eq 1 ]; then
   systemctl disable --now "$DIENST" 2>/dev/null || true
   rm -f "/etc/systemd/system/$DIENST.service" && systemctl daemon-reload
   [ -d "$ZIEL/deploy" ] && (cd "$ZIEL/deploy" && docker compose down) || true
-  rm -rf "$ZIEL"
-  echo "Entfernt."; exit 0
+  rm -rf "$ZIEL" /usr/local/bin/lowlight-dashboard
+  echo "Entfernt (Konten bleiben in /lowlight-coordinator/daten)."; exit 0
 fi
 
 if ! command -v docker >/dev/null; then
@@ -35,6 +35,7 @@ docker compose version >/dev/null 2>&1 || { echo "docker compose (v2) fehlt." >&
 systemctl enable --now docker
 
 mkdir -p "$ZIEL"
+mkdir -p /lowlight-coordinator/daten && chown 10001:10001 /lowlight-coordinator/daten
 if [ "$QUELLE" != "$ZIEL" ]; then
   tar -C "$QUELLE" --exclude=./target --exclude=./.git --exclude=./deploy/.env -cf - . \
     | tar -C "$ZIEL" -xf -
@@ -63,5 +64,7 @@ UNIT
 systemctl daemon-reload
 systemctl enable "$DIENST"
 systemctl restart "$DIENST"
+install -m 0755 "$ZIEL/deploy/lowlight-dashboard" /usr/local/bin/lowlight-dashboard
 p="$(sed -n 's/^NPL_PORT=//p' "$ENV")"
+echo "Dashboard: lowlight-dashboard (oder ssh -t <server> lowlight-dashboard)"
 echo "Installiert nach $ZIEL. Prüfen: curl http://127.0.0.1:${p:-24570}/health"

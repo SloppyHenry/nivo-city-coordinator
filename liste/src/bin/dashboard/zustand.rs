@@ -1,0 +1,196 @@
+//! Zustand und Tastenbedienung des Dashboards.
+use crate::daten::Quelle;
+use ratatui::crossterm::event::{KeyCode, KeyEvent};
+use serde_json::Value;
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum Reiter {
+    Uebersicht,
+    Server,
+    Spieler,
+    Protokoll,
+}
+
+pub const REITER: [(Reiter, &str); 4] = [
+    (Reiter::Uebersicht, "1 Übersicht"),
+    (Reiter::Server, "2 Server"),
+    (Reiter::Spieler, "3 Spieler"),
+    (Reiter::Protokoll, "4 Protokoll"),
+];
+
+/// Was eine Eingabezeile gerade abfragt.
+#[derive(Clone, PartialEq)]
+pub enum Frage {
+    Suche,
+    SperrTage(i64),
+    SperrGrund(i64, i64),
+    ServerGrund(String),
+}
+
+pub struct Zustand {
+    pub quelle: Quelle,
+    pub reiter: Reiter,
+    pub status: Value,
+    pub konten: Vec<Value>,
+    pub protokoll: Vec<Value>,
+    pub suche: String,
+    pub auswahl: usize,
+    pub frage: Option<Frage>,
+    pub eingabe: String,
+    pub meldung: String,
+    pub ende: bool,
+}
+
+impl Zustand {
+    pub fn neu(quelle: Quelle) -> Zustand {
+        Zustand {
+            quelle,
+            reiter: Reiter::Uebersicht,
+            status: Value::Null,
+            konten: Vec::new(),
+            protokoll: Vec::new(),
+            suche: String::new(),
+            auswahl: 0,
+            frage: None,
+            eingabe: String::new(),
+            meldung: String::new(),
+            ende: false,
+        }
+    }
+
+    pub fn aktualisieren(&mut self) {
+        let r = (|| -> Result<(), String> {
+            self.status = self.quelle.status()?;
+            self.konten = self.quelle.konten(&self.suche)?;
+            self.protokoll = self.quelle.protokoll()?;
+            Ok(())
+        })();
+        if let Err(e) = r {
+            self.meldung = format!("Koordinator nicht erreichbar ({}): {e}", self.quelle.basis());
+        }
+        self.auswahl = self.auswahl.min(self.zeilen().saturating_sub(1));
+    }
+
+    /// Server-Zeilen: erst aktive, dann gesperrte (Adresse, gesperrt?).
+    pub fn server_zeilen(&self) -> Vec<(String, bool)> {
+        let aktiv = self.status["server"].as_array().into_iter().flatten();
+        let gesperrt = self.status["gesperrte_server"].as_array().into_iter().flatten();
+        aktiv
+            .map(|s| (s["adresse"].as_str().unwrap_or("").to_string(), false))
+            .chain(gesperrt.map(|s| (s[0].as_str().unwrap_or("").to_string(), true)))
+            .collect()
+    }
+
+    fn zeilen(&self) -> usize {
+        match self.reiter {
+            Reiter::Server => self.server_zeilen().len(),
+            Reiter::Spieler => self.konten.len(),
+            Reiter::Protokoll => self.protokoll.len(),
+            Reiter::Uebersicht => 0,
+        }
+    }
+
+    pub fn taste(&mut self, k: KeyEvent) {
+        if self.frage.is_some() {
+            return self.eingabe_taste(k.code);
+        }
+        match k.code {
+            KeyCode::Char('q') | KeyCode::Esc => self.ende = true,
+            KeyCode::Char(c @ '1'..='4') => self.wechseln(REITER[(c as usize) - ('1' as usize)].0),
+            KeyCode::Tab => {
+                self.wechseln(REITER[(REITER.iter().position(|r| r.0 == self.reiter).unwrap_or(0) + 1) % 4].0)
+            }
+            KeyCode::Up => self.auswahl = self.auswahl.saturating_sub(1),
+            KeyCode::Down => self.auswahl = (self.auswahl + 1).min(self.zeilen().saturating_sub(1)),
+            KeyCode::PageUp => self.auswahl = self.auswahl.saturating_sub(15),
+            KeyCode::PageDown => self.auswahl = (self.auswahl + 15).min(self.zeilen().saturating_sub(1)),
+            KeyCode::Char('r') => self.aktualisieren(),
+            KeyCode::Char('/') | KeyCode::Char('s') if self.reiter == Reiter::Spieler => {
+                self.fragen(Frage::Suche, &self.suche.clone())
+            }
+            KeyCode::Char('b') => self.sperre_beginnen(),
+            KeyCode::Char('u') => self.entsperren(),
+            _ => {}
+        }
+    }
+
+    fn wechseln(&mut self, r: Reiter) {
+        self.reiter = r;
+        self.auswahl = 0;
+    }
+
+    fn fragen(&mut self, f: Frage, vorgabe: &str) {
+        self.frage = Some(f);
+        self.eingabe = vorgabe.to_string();
+    }
+
+    fn eingabe_taste(&mut self, k: KeyCode) {
+        match k {
+            KeyCode::Esc => self.frage = None,
+            KeyCode::Enter => self.bestaetigen(),
+            KeyCode::Backspace => {
+                self.eingabe.pop();
+            }
+            KeyCode::Char(c) if self.eingabe.chars().count() < 200 => self.eingabe.push(c),
+            _ => {}
+        }
+    }
+
+    fn sperre_beginnen(&mut self) {
+        match self.reiter {
+            Reiter::Spieler => {
+                if let Some(id) = self.konten.get(self.auswahl).and_then(|k| k["id"].as_i64()) {
+                    self.fragen(Frage::SperrTage(id), "0");
+                }
+            }
+            Reiter::Server => {
+                if let Some((a, false)) = self.server_zeilen().get(self.auswahl).cloned() {
+                    self.fragen(Frage::ServerGrund(a), "");
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn bestaetigen(&mut self) {
+        let text = self.eingabe.trim().to_string();
+        let ergebnis = match self.frage.take() {
+            Some(Frage::Suche) => {
+                self.suche = text;
+                self.auswahl = 0;
+                Ok(())
+            }
+            Some(Frage::SperrTage(id)) => match text.parse::<i64>() {
+                Ok(t) if t >= 0 => {
+                    self.fragen(Frage::SperrGrund(id, t), "");
+                    return;
+                }
+                _ => Err("Dauer: ganze Zahl in Tagen, 0 = dauerhaft".to_string()),
+            },
+            Some(Frage::SperrGrund(id, tage)) => self.quelle.konto_sperren(id, tage, &text).map(|_| ()),
+            Some(Frage::ServerGrund(a)) => self.quelle.server_sperren(&a, &text).map(|_| ()),
+            None => Ok(()),
+        };
+        self.meldung = match ergebnis {
+            Ok(()) => "Erledigt.".into(),
+            Err(e) => format!("Fehler: {e}"),
+        };
+        self.aktualisieren();
+    }
+
+    fn entsperren(&mut self) {
+        let r = match self.reiter {
+            Reiter::Spieler => match self.konten.get(self.auswahl).and_then(|k| k["id"].as_i64()) {
+                Some(id) => self.quelle.konto_entsperren(id),
+                None => return,
+            },
+            Reiter::Server => match self.server_zeilen().get(self.auswahl).cloned() {
+                Some((a, true)) => self.quelle.server_entsperren(&a),
+                _ => return,
+            },
+            _ => return,
+        };
+        self.meldung = r.map_or_else(|e| format!("Fehler: {e}"), |_| "Entsperrt.".into());
+        self.aktualisieren();
+    }
+}

@@ -1,0 +1,180 @@
+//! Dauerhafte Daten des Koordinators in SQLite: Konten, Sperren, Protokoll, Verlauf.
+use rusqlite::{params, Connection, OptionalExtension};
+use serde::Serialize;
+use std::sync::{Arc, Mutex};
+
+pub type Db = Arc<Mutex<Connection>>;
+
+const SCHEMA: &str = "
+CREATE TABLE IF NOT EXISTS konten (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  email TEXT UNIQUE COLLATE NOCASE,
+  hash TEXT NOT NULL,
+  erstellt INTEGER NOT NULL,
+  zuletzt INTEGER NOT NULL DEFAULT 0,
+  anmeldungen INTEGER NOT NULL DEFAULT 0,
+  gesperrt_bis INTEGER NOT NULL DEFAULT 0,
+  sperrgrund TEXT NOT NULL DEFAULT '',
+  version INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS protokoll (
+  id INTEGER PRIMARY KEY, zeit INTEGER NOT NULL, art TEXT NOT NULL, text TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS verlauf (
+  zeit INTEGER PRIMARY KEY, server INTEGER NOT NULL, spieler INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS server_sperren (
+  adresse TEXT PRIMARY KEY, grund TEXT NOT NULL, zeit INTEGER NOT NULL
+);
+";
+
+/// Sperre „für immer“ (Unix-Zeit weit in der Zukunft).
+pub const FUER_IMMER: i64 = i64::MAX / 2;
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct Konto {
+    pub id: i64,
+    pub name: String,
+    pub email: String,
+    pub erstellt: i64,
+    pub zuletzt: i64,
+    pub anmeldungen: i64,
+    pub gesperrt_bis: i64,
+    pub sperrgrund: String,
+    pub version: i64,
+}
+
+pub fn oeffnen(pfad: &str) -> rusqlite::Result<Db> {
+    let c = Connection::open(pfad)?;
+    c.execute_batch("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;")?;
+    c.execute_batch(SCHEMA)?;
+    Ok(Arc::new(Mutex::new(c)))
+}
+
+pub fn sperre(db: &Db) -> std::sync::MutexGuard<'_, Connection> {
+    db.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+const SPALTEN: &str =
+    "id, name, COALESCE(email, ''), erstellt, zuletzt, anmeldungen, gesperrt_bis, sperrgrund, version";
+
+fn konto(r: &rusqlite::Row) -> rusqlite::Result<Konto> {
+    Ok(Konto {
+        id: r.get(0)?,
+        name: r.get(1)?,
+        email: r.get(2)?,
+        erstellt: r.get(3)?,
+        zuletzt: r.get(4)?,
+        anmeldungen: r.get(5)?,
+        gesperrt_bis: r.get(6)?,
+        sperrgrund: r.get(7)?,
+        version: r.get(8)?,
+    })
+}
+
+/// Legt ein Konto an; `None`, wenn Name oder E-Mail schon vergeben sind.
+pub fn anlegen(c: &Connection, name: &str, email: &str, hash: &str, t: i64) -> rusqlite::Result<Option<i64>> {
+    let email = (!email.is_empty()).then_some(email);
+    match c.execute(
+        "INSERT INTO konten (name, email, hash, erstellt) VALUES (?1, ?2, ?3, ?4)",
+        params![name, email, hash, t],
+    ) {
+        Ok(_) => Ok(Some(c.last_insert_rowid())),
+        Err(rusqlite::Error::SqliteFailure(e, _)) if e.code == rusqlite::ErrorCode::ConstraintViolation => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
+/// Konto samt Passwort-Hash nach Name oder E-Mail.
+pub fn finden(c: &Connection, name_oder_email: &str) -> rusqlite::Result<Option<(Konto, String)>> {
+    let sql = format!("SELECT {SPALTEN}, hash FROM konten WHERE name = ?1 OR email = ?1 LIMIT 1");
+    c.query_row(&sql, [name_oder_email], |r| Ok((konto(r)?, r.get(9)?))).optional()
+}
+
+pub fn holen(c: &Connection, id: i64) -> rusqlite::Result<Option<Konto>> {
+    c.query_row(&format!("SELECT {SPALTEN} FROM konten WHERE id = ?1"), [id], konto).optional()
+}
+
+/// Suche nach Teil von Name oder E-Mail, neueste zuerst.
+pub fn suchen(c: &Connection, q: &str, max: i64) -> rusqlite::Result<Vec<Konto>> {
+    let muster = format!("%{}%", q.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_"));
+    let sql = format!(
+        "SELECT {SPALTEN} FROM konten WHERE name LIKE ?1 ESCAPE '\\' OR email LIKE ?1 ESCAPE '\\' \
+         ORDER BY zuletzt DESC, id DESC LIMIT ?2"
+    );
+    let mut s = c.prepare(&sql)?;
+    let v = s.query_map(params![muster, max], konto)?.collect();
+    v
+}
+
+pub fn angemeldet(c: &Connection, id: i64, t: i64) -> rusqlite::Result<()> {
+    c.execute("UPDATE konten SET zuletzt = ?2, anmeldungen = anmeldungen + 1 WHERE id = ?1", params![id, t])?;
+    Ok(())
+}
+
+/// Sperrt (bis > jetzt) oder entsperrt (bis = 0); macht alle Tokens ungültig.
+pub fn sperren(c: &Connection, id: i64, bis: i64, grund: &str) -> rusqlite::Result<bool> {
+    let n = c.execute(
+        "UPDATE konten SET gesperrt_bis = ?2, sperrgrund = ?3, version = version + 1 WHERE id = ?1",
+        params![id, bis, grund],
+    )?;
+    Ok(n == 1)
+}
+
+/// IDs der Konten, die gerade gesperrt sind (für die Spielserver).
+pub fn gesperrte(c: &Connection, t: i64) -> rusqlite::Result<Vec<i64>> {
+    let mut s = c.prepare("SELECT id FROM konten WHERE gesperrt_bis > ?1 ORDER BY id")?;
+    let v = s.query_map([t], |r| r.get(0))?.collect();
+    v
+}
+
+pub fn protokollieren(c: &Connection, art: &str, text: &str, t: i64) {
+    let _ = c.execute("INSERT INTO protokoll (zeit, art, text) VALUES (?1, ?2, ?3)", params![t, art, text]);
+    let _ = c.execute("DELETE FROM protokoll WHERE zeit < ?1", [t - 90 * 86400]);
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Zeile {
+    pub zeit: i64,
+    pub art: String,
+    pub text: String,
+}
+
+pub fn protokoll(c: &Connection, max: i64) -> rusqlite::Result<Vec<Zeile>> {
+    let mut s = c.prepare("SELECT zeit, art, text FROM protokoll ORDER BY id DESC LIMIT ?1")?;
+    let v = s.query_map([max], |r| Ok(Zeile { zeit: r.get(0)?, art: r.get(1)?, text: r.get(2)? }))?.collect();
+    v
+}
+
+/// Ein Messpunkt je Minute; älter als 7 Tage fällt weg.
+pub fn messen(c: &Connection, server: i64, spieler: i64, t: i64) {
+    let minute = t / 60 * 60;
+    let _ = c.execute("INSERT OR REPLACE INTO verlauf VALUES (?1, ?2, ?3)", params![minute, server, spieler]);
+    let _ = c.execute("DELETE FROM verlauf WHERE zeit < ?1", [t - 7 * 86400]);
+}
+
+pub fn verlauf(c: &Connection, seit: i64) -> rusqlite::Result<Vec<(i64, i64, i64)>> {
+    let mut s = c.prepare("SELECT zeit, server, spieler FROM verlauf WHERE zeit >= ?1 ORDER BY zeit")?;
+    let v = s.query_map([seit], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect();
+    v
+}
+
+pub fn zahl(c: &Connection, sql: &str, t: i64) -> i64 {
+    c.query_row(sql, [t], |r| r.get(0)).unwrap_or(0)
+}
+
+pub fn server_sperren(c: &Connection, adresse: &str, grund: &str, t: i64) -> rusqlite::Result<()> {
+    c.execute("INSERT OR REPLACE INTO server_sperren VALUES (?1, ?2, ?3)", params![adresse, grund, t])?;
+    Ok(())
+}
+
+pub fn server_entsperren(c: &Connection, adresse: &str) -> rusqlite::Result<bool> {
+    Ok(c.execute("DELETE FROM server_sperren WHERE adresse = ?1", [adresse])? == 1)
+}
+
+pub fn gesperrte_server(c: &Connection) -> rusqlite::Result<Vec<(String, String, i64)>> {
+    let mut s = c.prepare("SELECT adresse, grund, zeit FROM server_sperren ORDER BY zeit DESC")?;
+    let v = s.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect();
+    v
+}

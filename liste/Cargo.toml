@@ -4,6 +4,14 @@ edition.workspace = true
 version.workspace = true
 license.workspace = true
 
+[[bin]]
+name = "npv-liste"
+path = "src/main.rs"
+
+[[bin]]
+name = "lowlight-dashboard"
+path = "src/bin/dashboard/main.rs"
+
 [dependencies]
 axum.workspace = true
 tokio.workspace = true
@@ -14,8 +22,14 @@ tracing-subscriber.workspace = true
 rand.workspace = true
 hex.workspace = true
 sha2.workspace = true
+rusqlite = { version = "0.32", features = ["bundled"] }
+argon2 = "0.5"
+ed25519-dalek = { version = "2", features = ["rand_core"] }
+base64 = "0.22"
+ratatui = "0.29"
+reqwest = { version = "0.12", default-features = false, features = ["json", "blocking"] }
 
 [dev-dependencies]
-reqwest = { version = "0.12", default-features = false, features = ["json"] }
 tower = { version = "0.5", features = ["util"] }
 http-body-util = "0.1"
+tempfile = "3"
