@@ -164,6 +164,7 @@ pub fn router(liste: Geteilt) -> Router {
     Router::new()
         .route("/server", get(server))
         .route("/melden", post(melden))
+        .route("/health", get(|| async { "ok" }))
         .layer(axum::extract::DefaultBodyLimit::max(4096))
         .with_state(liste)
 }
