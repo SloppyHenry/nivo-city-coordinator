@@ -2,7 +2,7 @@
 #   docker build -f deploy/Dockerfile.liste -t neonpixel-liste .
 FROM rust:1-bookworm AS bau
 WORKDIR /bau
-COPY server/ ./
+COPY . ./
 RUN cargo build --release -p npv-liste
 
 FROM debian:bookworm-slim
