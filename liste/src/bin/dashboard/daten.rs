@@ -64,6 +64,11 @@ impl Quelle {
         self.senden(&format!("/admin/konten/{id}/entsperren"), json!({}))
     }
 
+    /// Code-Mail zum Zurücksetzen des Passworts (braucht eingerichtete E-Mail).
+    pub fn konto_zuruecksetzen(&self, id: i64) -> Result<Value, String> {
+        self.senden(&format!("/admin/konten/{id}/zuruecksetzen"), json!({}))
+    }
+
     pub fn version_setzen(&self, version: &str, hinweis: &str) -> Result<Value, String> {
         self.senden("/admin/version", json!({"version": version, "hinweis": hinweis}))
     }

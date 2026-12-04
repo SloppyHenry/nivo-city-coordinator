@@ -232,7 +232,8 @@ fn fusszeile(f: &mut Frame, r: Rect, z: &Zustand) {
             format!("{frage}: {}▌   (Enter bestätigen, Esc abbrechen)", z.eingabe)
         }
         (None, Reiter::Spieler) => {
-            "↑↓ wählen  / suchen  b sperren  u entsperren  x löschen  r neu laden  Tab/1-5 Reiter  q Ende".into()
+            "↑↓ wählen  / suchen  b sperren  u entsperren  m Reset-Mail  x löschen  r neu laden  Tab/1-5 Reiter  q Ende"
+                .into()
         }
         (None, Reiter::Ids) => {
             "↑↓ wählen  b Server-ID sperren  u entsperren  r neu laden  Tab/1-5 Reiter  q Ende".into()

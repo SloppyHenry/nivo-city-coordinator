@@ -120,6 +120,7 @@ const REITER = [
   ["ids", "Server-IDs"],
   ["konten", "Konten"],
   ["protokoll", "Protokoll"],
+  ["mail", "E-Mail"],
   ["einstellungen", "Version & Sicherung"],
 ];
 
@@ -132,7 +133,7 @@ async function laden() {
   try {
     status = await api("GET", "/api/admin/status");
     ablauf = (await api("GET", "/api/ich")).ablauf;
-    const seiten = { uebersicht, server, ids, konten, protokoll, einstellungen };
+    const seiten = { uebersicht, server, ids, konten, protokoll, mail, einstellungen };
     await seiten[reiter]();
   } catch (e) {
     if (e.message !== "abgemeldet") melden(e.message);
@@ -238,6 +239,7 @@ async function konten() {
         k.gesperrt_bis > jetzt
           ? el("button", { type: "button", bei: () => kontoAktion(k, "entsperren") }, "Entsperren")
           : el("button", { type: "button", bei: () => kontoAktion(k, "sperren") }, "Sperren"),
+        k.email ? el("button", { type: "button", bei: () => kontoAktion(k, "zuruecksetzen") }, "Reset-Mail") : "",
         el("button", { type: "button", klasse: "gefahr", bei: () => kontoAktion(k, "loeschen") }, "Löschen"))])));
 }
 
@@ -248,6 +250,10 @@ async function kontoAktion(k, was) {
       if (tage === null) return;
       const grund = prompt("Grund (sieht der Spieler):", "") ?? "";
       await api("POST", `/api/admin/konten/${k.id}/sperren`, { tage: Number(tage) || 0, grund });
+    } else if (was === "zuruecksetzen") {
+      if (!confirm(`${k.name} einen Code zum Zurücksetzen an ${k.email} schicken?`)) return;
+      melden((await api("POST", `/api/admin/konten/${k.id}/zuruecksetzen`)).text);
+      return;
     } else if (was === "entsperren") {
       await api("POST", `/api/admin/konten/${k.id}/entsperren`);
     } else {
@@ -267,6 +273,40 @@ async function protokoll() {
   const r = await api("GET", "/api/admin/protokoll");
   $("inhalt").replaceChildren(el("h2", {}, "Protokoll (neueste zuerst)"),
     tabelle(["Zeit", "Art", "Text"], r.zeilen.map((z) => [zeit(z.zeit), z.art, z.text])));
+}
+
+// SMTP-Zugang für „Passwort vergessen“. Das Passwort wird nie angezeigt; leer lassen behält es.
+async function mail() {
+  const z = await api("GET", "/api/admin/mail");
+  const feld = (name, wert, eig) => { const f = el("input", { name, maxlength: "200", ...(eig || {}) }); f.value = wert ?? ""; return f; };
+  const host = feld("host", z.host), port = feld("port", z.port || 587, { type: "number", min: "1", max: "65535" });
+  const sicherheit = el("select", { name: "sicherheit" }, ...["starttls", "tls", "keine"].map((w) => el("option", { value: w }, w)));
+  sicherheit.value = z.sicherheit || "starttls";
+  const benutzer = feld("benutzer", z.benutzer), absender = feld("absender", z.absender, { placeholder: "Nivo City <noreply@nivo-game.de>" });
+  const passwort = feld("passwort", "", { type: "password", autocomplete: "new-password", placeholder: z.passwort_gesetzt ? "gesetzt, leer lassen = behalten" : "" });
+  const form = el("form", {}, el("label", {}, "Host", host), el("label", {}, "Port", port), el("label", {}, "Sicherheit", sicherheit),
+    el("label", {}, "Benutzer", benutzer), el("label", {}, "Passwort", passwort), el("label", {}, "Absender", absender),
+    el("button", { type: "submit" }, "Speichern"));
+  form.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    try {
+      await api("POST", "/api/admin/mail", { host: host.value.trim(), port: Number(port.value) || 587, sicherheit: sicherheit.value,
+        benutzer: benutzer.value.trim(), passwort: passwort.value, absender: absender.value.trim() });
+      melden("Gespeichert.");
+      mail();
+    } catch (e) { melden(e.message); }
+  });
+  const an = feld("an", "", { type: "email", placeholder: "an@example.org" });
+  const test = el("form", {}, el("label", {}, "Testmail an", an), el("button", { type: "submit" }, "Senden"));
+  test.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    try { melden((await api("POST", "/api/admin/mail/test", { an: an.value })).text); } catch (e) { melden(e.message); }
+  });
+  $("inhalt").replaceChildren(el("h2", {}, "E-Mail (Passwort vergessen)"),
+    el("p", { klasse: z.eingerichtet ? "leise" : "rot" }, z.eingerichtet
+      ? "Eingerichtet: Spieler können ihr Passwort per E-Mail-Code zurücksetzen."
+      : "Nicht eingerichtet: „Passwort vergessen“ ist abgeschaltet."),
+    form, el("h2", {}, "Test"), test);
 }
 
 function einstellungen() {

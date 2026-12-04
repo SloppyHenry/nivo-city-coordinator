@@ -23,6 +23,7 @@ pub fn router(app: App) -> Router {
         .route("/admin/protokoll", get(protokoll))
         .route("/admin/server/sperren", post(server_sperren))
         .route("/admin/server/entsperren", post(server_entsperren))
+        .merge(crate::admin_mail::router())
         .with_state(app)
 }
 

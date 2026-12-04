@@ -3,12 +3,15 @@
 #![warn(clippy::too_many_lines)]
 pub mod absender;
 pub mod admin;
+pub mod admin_mail;
 pub mod api;
 pub mod betrieb;
 pub mod datenschutz;
 pub mod db;
 pub mod konten;
+pub mod mail;
 pub mod pruefung;
+pub mod ruecksetzen;
 pub mod token;
 pub mod v1;
 pub mod vermittlung;

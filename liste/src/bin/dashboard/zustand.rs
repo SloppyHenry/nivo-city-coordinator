@@ -138,6 +138,7 @@ impl Zustand {
             KeyCode::Char('b') => self.sperre_beginnen(),
             KeyCode::Char('u') => self.entsperren(),
             KeyCode::Char('x') if self.reiter == Reiter::Spieler => self.loeschen_beginnen(),
+            KeyCode::Char('m') if self.reiter == Reiter::Spieler => self.reset_mail(),
             KeyCode::Char('v') if self.reiter == Reiter::Server => {
                 let alt = self.status["neueste_version"].as_str().unwrap_or("").to_string();
                 self.fragen(Frage::Version, &alt)
@@ -223,6 +224,15 @@ impl Zustand {
         if let (Some(id), Some(name)) = (k.and_then(|k| k["id"].as_i64()), k.and_then(|k| k["name"].as_str())) {
             self.fragen(Frage::Loeschen(id, name.to_string()), "");
         }
+    }
+
+    /// Code zum Zurücksetzen an die E-Mail des gewählten Kontos.
+    fn reset_mail(&mut self) {
+        let Some(id) = self.konten.get(self.auswahl).and_then(|k| k["id"].as_i64()) else { return };
+        self.meldung = match self.quelle.konto_zuruecksetzen(id) {
+            Ok(v) => v["text"].as_str().unwrap_or("Mail ist unterwegs.").to_string(),
+            Err(e) => format!("Fehler: {e}"),
+        };
     }
 
     fn entsperren(&mut self) {
