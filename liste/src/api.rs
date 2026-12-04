@@ -2,7 +2,9 @@
 //!
 //! | Weg | Zweck |
 //! |---|---|
-//! | `GET /server`, `POST /melden` | Serverliste (siehe `lib.rs`) |
+//! | `GET /server` | Serverliste (siehe `lib.rs`) |
+//! | `POST /melden` | Meldung eines Servers; Antwort nennt die neueste Version und einen Hinweis |
+//! | `GET /version` | neueste Version und Hinweis (vom Betreiber im Dashboard gesetzt) |
 //! | `POST /konto/registrieren` | `{name, email?, passwort, datenschutz: true}` → `{token}` |
 //! | `POST /konto/anmelden` | `{name, passwort}` (Name oder E-Mail) → `{token}` |
 //! | `POST /konto/erneuern` | `{token}` → `{token}` |
@@ -34,8 +36,14 @@ pub fn router(app: App) -> Router {
         .route("/schluessel", get(schluessel))
         .route("/sperren", get(sperren))
         .layer(axum::extract::DefaultBodyLimit::max(4096))
+        .route("/melden", post(melden))
+        .route("/version", get(version))
         .with_state(app.clone());
-    crate::router(app.liste.clone()).merge(konten)
+    let liste = Router::new()
+        .route("/server", get(crate::server))
+        .route("/health", get(|| async { "ok" }))
+        .with_state(app.liste.clone());
+    liste.merge(konten)
 }
 
 fn feld<'a>(v: &'a Value, k: &str) -> &'a str {
@@ -120,5 +128,31 @@ async fn loeschen(State(a): State<App>, ConnectInfo(von): ConnectInfo<SocketAddr
     match r.unwrap_or_else(|_| Err(Nein(500, "Fehler".into()))) {
         Ok(()) => (StatusCode::OK, Json(json!({"ok": true, "text": "Konto gelöscht"}))),
         Err(n) => fehler(n),
+    }
+}
+
+/// Neueste Version und Hinweis für die Server-Verwaltungen.
+pub fn veroeffentlichung(a: &App) -> Value {
+    let c = db::sperre(&a.db);
+    json!({"neueste_version": db::einstellung(&c, "neueste_version"), "hinweis": db::einstellung(&c, "hinweis")})
+}
+
+async fn version(State(a): State<App>) -> Json<Value> {
+    Json(veroeffentlichung(&a))
+}
+
+async fn melden(State(a): State<App>, ConnectInfo(von): ConnectInfo<SocketAddr>, Json(v): Json<Value>) -> Antwort {
+    match crate::melden_mit(&a.liste, &von.ip().to_string(), &v) {
+        Ok((neu, e)) => {
+            db::version_merken(&db::sperre(&a.db), &e.adresse, &e.version, jetzt());
+            let mut antwort = json!({"ok": true, "token": neu});
+            if let (Some(o), Value::Object(p)) = (antwort.as_object_mut(), veroeffentlichung(&a)) {
+                o.extend(p);
+            }
+            (StatusCode::OK, Json(antwort))
+        }
+        Err(crate::Ablehnung(code, t)) => {
+            (StatusCode::from_u16(code).unwrap_or(StatusCode::BAD_REQUEST), Json(json!({"text": t})))
+        }
     }
 }

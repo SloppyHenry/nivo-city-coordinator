@@ -64,6 +64,10 @@ impl Quelle {
         self.senden(&format!("/admin/konten/{id}/entsperren"), json!({}))
     }
 
+    pub fn version_setzen(&self, version: &str, hinweis: &str) -> Result<Value, String> {
+        self.senden("/admin/version", json!({"version": version, "hinweis": hinweis}))
+    }
+
     pub fn konto_loeschen(&self, id: i64) -> Result<Value, String> {
         self.senden(&format!("/admin/konten/{id}/loeschen"), json!({}))
     }

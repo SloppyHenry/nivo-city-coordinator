@@ -7,6 +7,7 @@ pub mod datenschutz;
 pub mod db;
 pub mod konten;
 pub mod token;
+pub mod verschluesselung;
 pub mod zentrale;
 
 use axum::extract::{ConnectInfo, State};
@@ -189,7 +190,7 @@ pub fn router(liste: Geteilt) -> Router {
         .with_state(liste)
 }
 
-async fn server(State(l): State<Geteilt>) -> impl axum::response::IntoResponse {
+pub async fn server(State(l): State<Geteilt>) -> impl axum::response::IntoResponse {
     let alle = l.lock().unwrap_or_else(|e| e.into_inner()).alle(jetzt());
     ([(axum::http::header::CACHE_CONTROL, CACHE)], Json(json!({"server": alle})))
 }
@@ -199,16 +200,20 @@ async fn melden(
     ConnectInfo(von): ConnectInfo<SocketAddr>,
     Json(v): Json<Value>,
 ) -> (StatusCode, Json<Value>) {
-    let token = v["token"].as_str().unwrap_or("").to_string();
-    let ergebnis = pruefen(&v)
-        .map_err(|t| Ablehnung(400, t))
-        .and_then(|e| l.lock().unwrap_or_else(|x| x.into_inner()).melden(&von.ip().to_string(), e, &token, jetzt()));
-    match ergebnis {
+    match melden_mit(&l, &von.ip().to_string(), &v).map(|(neu, _)| neu) {
         Ok(neu) => (StatusCode::OK, Json(json!({"ok": true, "token": neu}))),
         Err(Ablehnung(code, t)) => {
             (StatusCode::from_u16(code).unwrap_or(StatusCode::BAD_REQUEST), Json(json!({"text": t})))
         }
     }
+}
+
+/// Meldung prüfen und annehmen; liefert das neue Server-Token und den Eintrag.
+pub fn melden_mit(l: &Geteilt, ip: &str, v: &Value) -> Result<(Option<String>, Eintrag), Ablehnung> {
+    let token = v["token"].as_str().unwrap_or("");
+    let e = pruefen(v).map_err(|t| Ablehnung(400, t))?;
+    let neu = l.lock().unwrap_or_else(|x| x.into_inner()).melden(ip, e.clone(), token, jetzt())?;
+    Ok((neu, e))
 }
 
 #[cfg(test)]

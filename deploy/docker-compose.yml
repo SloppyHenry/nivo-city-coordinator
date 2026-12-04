@@ -11,6 +11,10 @@ services:
     container_name: lowlight-koordinator
     init: true
     restart: unless-stopped
+    environment:
+      # Schlüssel der Datenbank (≥ 32 Zeichen, in deploy/.env). Ohne ihn sind Datenbank
+      # und Sicherungen unlesbar: zusätzlich außerhalb des Servers aufbewahren!
+      NPL_DB_SCHLUESSEL: ${NPL_DB_SCHLUESSEL:?NPL_DB_SCHLUESSEL fehlt in deploy/.env}
     ports:
       - "${NPL_BIND:-0.0.0.0}:${NPL_PORT:-24570}:24570"
     volumes:

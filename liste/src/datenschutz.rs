@@ -42,12 +42,13 @@ pub fn auskunft(z: &Zentrale, wer: &str, passwort: &str, t: i64) -> Result<Value
     }))
 }
 
-/// Sicherung nach `<daten>/sicherung/`: Datenbank als stimmige Kopie plus Signierschlüssel.
+/// Sicherung nach `<daten>/sicherung/`: stimmige Kopie der Datenbank (samt Signierschlüssel).
 pub fn sichern(z: &Zentrale, t: i64) -> Result<String, String> {
     let ordner = format!("{}/sicherung", z.daten);
     std::fs::create_dir_all(&ordner).map_err(|e| e.to_string())?;
-    db::sichern(&db::sperre(&z.db), &format!("{ordner}/koordinator.db")).map_err(|e| e.to_string())?;
-    std::fs::copy(format!("{}/token.key", z.daten), format!("{ordner}/token.key")).map_err(|e| e.to_string())?;
+    // Der Signierschlüssel liegt in der Datenbank; die Sicherung ist so verschlüsselt wie sie.
+    db::sichern(&db::sperre(&z.db), &format!("{ordner}/koordinator.db"), z.db_roh.as_deref())
+        .map_err(|e| e.to_string())?;
     db::protokollieren(&db::sperre(&z.db), "sicherung", "Sicherung geschrieben", t);
     Ok(ordner)
 }
@@ -57,9 +58,7 @@ pub fn sichern_nach(z: &Zentrale, wurzel: &str, behalten: usize, t: i64) -> Resu
     let quelle = sichern(z, t)?;
     let stand = format!("{wurzel}/{}", t / 86400 * 86400);
     std::fs::create_dir_all(&stand).map_err(|e| e.to_string())?;
-    for datei in ["koordinator.db", "token.key"] {
-        std::fs::copy(format!("{quelle}/{datei}"), format!("{stand}/{datei}")).map_err(|e| e.to_string())?;
-    }
+    std::fs::copy(format!("{quelle}/koordinator.db"), format!("{stand}/koordinator.db")).map_err(|e| e.to_string())?;
     let mut alle: Vec<_> = std::fs::read_dir(wurzel).map_err(|e| e.to_string())?.flatten().map(|e| e.path()).collect();
     alle.sort();
     for alt in alle.iter().rev().skip(behalten) {

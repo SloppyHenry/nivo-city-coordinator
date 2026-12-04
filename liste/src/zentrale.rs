@@ -15,6 +15,8 @@ pub struct Zentrale {
     pub start: i64,
     /// Ordner für Datenbank, Schlüssel und Sicherung.
     pub daten: String,
+    /// Rohschlüssel der Datenbank (für verschlüsselte Sicherungen); `None` = Klartext.
+    pub db_roh: Option<String>,
 }
 
 pub type App = Arc<Zentrale>;
@@ -23,16 +25,22 @@ pub type App = Arc<Zentrale>;
 const VERSUCHE_JE_MINUTE: u32 = 10;
 
 impl Zentrale {
-    /// Öffnet Datenbank und Schlüssel im Ordner `daten`.
+    /// Öffnet Datenbank und Schlüssel im Ordner `daten`; verschlüsselt, wenn
+    /// `NPL_DB_SCHLUESSEL` gesetzt ist.
     pub fn oeffnen(daten: &str) -> Result<App, String> {
-        std::fs::create_dir_all(daten).map_err(|e| format!("{daten}: {e}"))?;
-        let db = db::oeffnen(&format!("{daten}/koordinator.db")).map_err(|e| format!("Datenbank: {e}"))?;
-        let schluessel =
-            crate::token::schluessel_laden(&format!("{daten}/token.key")).map_err(|e| format!("Schlüssel: {e}"))?;
-        Ok(Self::mit(db, schluessel, daten))
+        Self::oeffnen_mit(daten, &std::env::var("NPL_DB_SCHLUESSEL").unwrap_or_default())
     }
 
-    pub fn mit(db: db::Db, schluessel: SigningKey, daten: &str) -> App {
+    pub fn oeffnen_mit(daten: &str, geheimnis: &str) -> Result<App, String> {
+        std::fs::create_dir_all(daten).map_err(|e| format!("{daten}: {e}"))?;
+        let roh = crate::verschluesselung::aus_geheimnis(geheimnis)?;
+        let db =
+            db::oeffnen(&format!("{daten}/koordinator.db"), roh.as_deref()).map_err(|e| format!("Datenbank: {e}"))?;
+        let schluessel = crate::token::schluessel_laden(&db::sperre(&db), &format!("{daten}/token.key"))?;
+        Ok(Self::mit(db, schluessel, daten, roh))
+    }
+
+    pub fn mit(db: db::Db, schluessel: SigningKey, daten: &str, roh: Option<String>) -> App {
         let mut liste = Liste::default();
         if let Ok(v) = db::gesperrte_server(&db::sperre(&db)) {
             liste.gesperrt = v.into_iter().map(|(a, _, _)| a).collect();
@@ -45,6 +53,7 @@ impl Zentrale {
             bremse: Mutex::new(HashMap::new()),
             start: crate::jetzt(),
             daten: daten.to_string(),
+            db_roh: roh,
         })
     }
 

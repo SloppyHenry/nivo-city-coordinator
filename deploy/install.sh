@@ -41,7 +41,11 @@ if [ "$QUELLE" != "$ZIEL" ]; then
     | tar -C "$ZIEL" -xf -
 fi
 ENV="$ZIEL/deploy/.env"
-touch "$ENV"
+touch "$ENV" && chmod 600 "$ENV"
+if ! grep -q '^NPL_DB_SCHLUESSEL=' "$ENV"; then
+  echo "NPL_DB_SCHLUESSEL=$(head -c 48 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 48)" >>"$ENV"
+  echo "Neuer Datenbankschlüssel in $ENV – bitte zusätzlich sicher aufbewahren."
+fi
 [ -z "$PORT" ] || { sed -i '/^NPL_PORT=/d' "$ENV"; echo "NPL_PORT=$PORT" >>"$ENV"; }
 
 cat >"/etc/systemd/system/$DIENST.service" <<UNIT

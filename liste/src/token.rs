@@ -18,19 +18,19 @@ pub struct Inhalt {
     pub exp: i64,
 }
 
-/// Lädt den privaten Schlüssel aus `pfad` oder legt einen neuen an (Rechte 0600).
-pub fn schluessel_laden(pfad: &str) -> std::io::Result<SigningKey> {
-    if let Ok(b) = std::fs::read(pfad) {
-        let roh: [u8; 32] = b.try_into().map_err(|_| std::io::Error::other("Schlüsseldatei kaputt"))?;
+/// Signierschlüssel aus der (verschlüsselten) Datenbank. Eine alte Schlüsseldatei
+/// `alt` wird übernommen und gelöscht; ohne beides entsteht ein neuer Schlüssel.
+pub fn schluessel_laden(c: &rusqlite::Connection, alt: &str) -> Result<SigningKey, String> {
+    if let Some(b) = crate::db::geheimnis(c, "token") {
+        let roh: [u8; 32] = b.try_into().map_err(|_| "Signierschlüssel kaputt".to_string())?;
         return Ok(SigningKey::from_bytes(&roh));
     }
-    let k = SigningKey::generate(&mut rand::rngs::OsRng);
-    std::fs::write(pfad, k.to_bytes())?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(pfad, std::fs::Permissions::from_mode(0o600))?;
-    }
+    let k = match std::fs::read(alt) {
+        Ok(b) => SigningKey::from_bytes(&b.try_into().map_err(|_| "Schlüsseldatei kaputt".to_string())?),
+        Err(_) => SigningKey::generate(&mut rand::rngs::OsRng),
+    };
+    crate::db::geheimnis_setzen(c, "token", &k.to_bytes()).map_err(|e| e.to_string())?;
+    let _ = std::fs::remove_file(alt);
     Ok(k)
 }
 

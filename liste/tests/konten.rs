@@ -123,3 +123,39 @@ async fn datenschutz_auskunft_loeschen_sichern() {
     assert!(!p.to_string().contains("Kira"), "Name aus dem Protokoll entfernt: {p}");
     assert_eq!(post(&c, format!("http://{a}/konto/anmelden"), zugang).await.0, 401, "Konto weg");
 }
+
+#[tokio::test]
+async fn versionen_und_veroeffentlichung() {
+    let (a, admin, app, _o) = starten().await;
+    let c = reqwest::Client::new();
+    let v = json!({"version": "0.2.0", "hinweis": "Neue Stadtteile"});
+    assert_eq!(post(&c, format!("http://{admin}/admin/version"), v).await.0, 200);
+    let m = json!({"name": "Nord", "adresse": "wss://nord.example.org", "spieler": 1, "max": 8, "version": "0.1.0"});
+    let (code, r) = post(&c, format!("http://{a}/melden"), m).await;
+    assert_eq!(code, 200);
+    assert_eq!((r["neueste_version"].as_str(), r["hinweis"].as_str()), (Some("0.2.0"), Some("Neue Stadtteile")));
+    let st: Value = c.get(format!("http://{admin}/admin/status")).send().await.unwrap().json().await.unwrap();
+    assert_eq!(st["versionsverlauf"][0][1], "0.1.0");
+    drop(app);
+}
+
+#[test]
+fn verschluesselt_mit_schluessel_und_sicherung() {
+    let o = tempfile::tempdir().unwrap();
+    let ordner = o.path().to_str().unwrap();
+    std::fs::write(format!("{ordner}/token.key"), [7u8; 32]).unwrap();
+    let geheim = "g".repeat(40);
+    let app = Zentrale::oeffnen_mit(ordner, &geheim).unwrap();
+    assert_eq!(app.schluessel.to_bytes(), [7u8; 32], "alte Schlüsseldatei übernommen");
+    assert!(!std::path::Path::new(&format!("{ordner}/token.key")).exists(), "Datei danach weg");
+    npv_liste::konten::registrieren(&app, "Zora", "zora@example.org", "geheim123", true, 1).unwrap();
+    npv_liste::datenschutz::sichern(&app, 2).unwrap();
+    drop(app);
+    for datei in ["koordinator.db", "sicherung/koordinator.db"] {
+        let roh = std::fs::read(format!("{ordner}/{datei}")).unwrap();
+        assert!(!roh.windows(16).any(|w| w == b"zora@example.org"), "{datei} ohne Klartext");
+    }
+    assert!(Zentrale::oeffnen_mit(ordner, "").is_err(), "ohne Schlüssel nicht lesbar");
+    let wieder = Zentrale::oeffnen_mit(ordner, &geheim).unwrap();
+    assert_eq!(wieder.schluessel.to_bytes(), [7u8; 32], "Schlüssel aus der Datenbank");
+}

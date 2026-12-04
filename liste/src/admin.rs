@@ -19,6 +19,7 @@ pub fn router(app: App) -> Router {
         .route("/admin/konten/{id}/entsperren", post(entsperren))
         .route("/admin/konten/{id}/loeschen", post(loeschen))
         .route("/admin/sichern", post(sichern))
+        .route("/admin/version", post(version_setzen))
         .route("/admin/protokoll", get(protokoll))
         .route("/admin/server/sperren", post(server_sperren))
         .route("/admin/server/entsperren", post(server_entsperren))
@@ -50,6 +51,9 @@ async fn status(State(a): State<App>) -> Json<Value> {
         "fehlversuche_24h": z("SELECT COUNT(*) FROM protokoll WHERE art = 'fehlversuch' AND zeit > ?1 - 86400"),
         "verlauf": db::verlauf(&c, t - 86400).unwrap_or_default(),
         "gesperrte_server": db::gesperrte_server(&c).unwrap_or_default(),
+        "versionsverlauf": db::versionsverlauf(&c, t - 30 * 86400).unwrap_or_default(),
+        "neueste_version": db::einstellung(&c, "neueste_version"),
+        "hinweis": db::einstellung(&c, "hinweis"),
     }))
 }
 
@@ -149,4 +153,25 @@ async fn sichern(State(a): State<App>) -> Antwort {
         Ok(ordner) => ok(json!({"ok": true, "ordner": ordner})),
         Err(e) => fehler(StatusCode::INTERNAL_SERVER_ERROR, &e),
     }
+}
+
+#[derive(Deserialize)]
+struct Veroeffentlichung {
+    version: String,
+    #[serde(default)]
+    hinweis: String,
+}
+
+/// Neueste Version und Hinweis setzen; geht mit jeder Meldungsantwort an die Server.
+async fn version_setzen(State(a): State<App>, Json(v): Json<Veroeffentlichung>) -> Antwort {
+    let sauber = |t: &str, max: usize| t.chars().filter(|c| !c.is_control()).take(max).collect::<String>();
+    let (version, hinweis) = (sauber(v.version.trim(), 20), sauber(v.hinweis.trim(), 300));
+    let c = db::sperre(&a.db);
+    let r =
+        db::einstellung_setzen(&c, "neueste_version", &version).and(db::einstellung_setzen(&c, "hinweis", &hinweis));
+    if r.is_err() {
+        return fehler(StatusCode::INTERNAL_SERVER_ERROR, "Datenbankfehler");
+    }
+    db::protokollieren(&c, "version", &format!("Neueste Version {version}: {hinweis}"), jetzt());
+    ok(json!({"ok": true}))
 }

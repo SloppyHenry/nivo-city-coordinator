@@ -141,7 +141,8 @@ fn server(f: &mut Frame, r: Rect, z: &Zustand) {
         Constraint::Length(10),
     ];
     let kopf = ["Name", "Spieler", "Adresse", "Karte", "Version", "PW", "Meldung"];
-    tabelle(f, r, format!(" {} Server aktiv ", aktiv.len()), &kopf, zeilen, &breiten, z.auswahl);
+    let titel = format!(" {} Server aktiv · {} ", aktiv.len(), versionen(&aktiv, &s(&z.status, "neueste_version")));
+    tabelle(f, r, titel, &kopf, zeilen, &breiten, z.auswahl);
 }
 
 fn spieler(f: &mut Frame, r: Rect, z: &Zustand) {
@@ -208,6 +209,8 @@ fn fusszeile(f: &mut Frame, r: Rect, z: &Zustand) {
                 Frage::SperrTage(id) => format!("Konto #{id} sperren: Dauer in Tagen (0 = dauerhaft)"),
                 Frage::SperrGrund(id, _) => format!("Konto #{id} sperren: Grund"),
                 Frage::ServerGrund(a) => format!("Server {a} sperren: Grund"),
+                Frage::Version => "Neueste Version veröffentlichen (leer = keine)".to_string(),
+                Frage::VersionHinweis(v) => format!("Hinweis an die Server zu Version {v}"),
                 Frage::Loeschen(id, name) => {
                     format!("Konto #{id} ENDGÜLTIG löschen: zur Bestätigung „{name}“ eintippen")
                 }
@@ -218,10 +221,23 @@ fn fusszeile(f: &mut Frame, r: Rect, z: &Zustand) {
             "↑↓ wählen  / suchen  b sperren  u entsperren  x löschen  r neu laden  Tab/1-4 Reiter  q Ende".into()
         }
         (None, Reiter::Server) => {
-            "↑↓ wählen  b Server sperren  u entsperren  r neu laden  Tab/1-4 Reiter  q Ende".into()
+            "↑↓ wählen  b Server sperren  u entsperren  v Version veröffentlichen  r neu laden  Tab/1-4 Reiter  q Ende"
+                .into()
         }
         _ => "Tab/1-4 Reiter  r neu laden  q Ende   (aktualisiert alle 3 s)".into(),
     };
     let zeilen = vec![Line::from(z.meldung.clone()).fg(NEON), Line::from(hilfe).fg(Color::Gray)];
     f.render_widget(Paragraph::new(zeilen), r);
+}
+
+/// „Versionen 0.1.0×3, 0.0.9×1 · veröffentlicht 0.1.0“
+fn versionen(aktiv: &[Value], neueste: &str) -> String {
+    let mut zaehler: std::collections::BTreeMap<String, usize> = Default::default();
+    for e in aktiv {
+        *zaehler.entry(s(e, "version")).or_default() += 1;
+    }
+    let liste: Vec<String> =
+        zaehler.iter().rev().map(|(v, n)| format!("{}×{n}", if v.is_empty() { "?" } else { v })).collect();
+    let neu = if neueste.is_empty() { "keine".into() } else { neueste.to_string() };
+    format!("Versionen {} · veröffentlicht {neu} ", if liste.is_empty() { "–".into() } else { liste.join(", ") })
 }

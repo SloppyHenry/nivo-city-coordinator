@@ -24,6 +24,11 @@ CREATE TABLE IF NOT EXISTS protokoll (
 CREATE TABLE IF NOT EXISTS verlauf (
   zeit INTEGER PRIMARY KEY, server INTEGER NOT NULL, spieler INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS geheimnisse (name TEXT PRIMARY KEY, wert BLOB NOT NULL);
+CREATE TABLE IF NOT EXISTS einstellungen (name TEXT PRIMARY KEY, wert TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS versionen (
+  tag INTEGER NOT NULL, adresse TEXT NOT NULL, version TEXT NOT NULL, PRIMARY KEY (tag, adresse)
+);
 CREATE TABLE IF NOT EXISTS server_sperren (
   adresse TEXT PRIMARY KEY, grund TEXT NOT NULL, zeit INTEGER NOT NULL
 );
@@ -45,13 +50,19 @@ pub struct Konto {
     pub version: i64,
 }
 
-pub fn oeffnen(pfad: &str) -> rusqlite::Result<Db> {
-    let c = Connection::open(pfad)?;
+/// Öffnet die Datenbank; mit `roh` (Schlüssel aus [`crate::verschluesselung`]) verschlüsselt.
+pub fn oeffnen(pfad: &str, roh: Option<&str>) -> Result<Db, String> {
+    let c = crate::verschluesselung::oeffnen(pfad, roh)?;
+    einrichten(&c).map_err(|e| e.to_string())?;
+    Ok(Arc::new(Mutex::new(c)))
+}
+
+fn einrichten(c: &Connection) -> rusqlite::Result<()> {
     c.execute_batch("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;")?;
     c.execute_batch(SCHEMA)?;
     // Spalten späterer Versionen nachtragen (Fehler = gibt es schon).
     let _ = c.execute("ALTER TABLE konten ADD COLUMN datenschutz INTEGER NOT NULL DEFAULT 0", []);
-    Ok(Arc::new(Mutex::new(c)))
+    Ok(())
 }
 
 pub fn sperre(db: &Db) -> std::sync::MutexGuard<'_, Connection> {
@@ -203,9 +214,45 @@ pub fn datenschutz_zeit(c: &Connection, id: i64) -> i64 {
     c.query_row("SELECT datenschutz FROM konten WHERE id = ?1", [id], |r| r.get(0)).unwrap_or(0)
 }
 
-/// Schreibt eine in sich stimmige Kopie der Datenbank nach `ziel` (SQLite `VACUUM INTO`).
-pub fn sichern(c: &Connection, ziel: &str) -> rusqlite::Result<()> {
-    let _ = std::fs::remove_file(ziel);
-    c.execute("VACUUM INTO ?1", [ziel])?;
-    Ok(())
+/// Schreibt eine in sich stimmige Kopie nach `ziel`, mit demselben Schlüssel wie das Original.
+pub fn sichern(c: &Connection, ziel: &str, roh: Option<&str>) -> rusqlite::Result<()> {
+    match roh {
+        Some(roh) => crate::verschluesselung::exportieren(c, ziel, roh),
+        None => {
+            let _ = std::fs::remove_file(ziel);
+            c.execute("VACUUM INTO ?1", [ziel]).map(|_| ())
+        }
+    }
+}
+
+pub fn geheimnis(c: &Connection, name: &str) -> Option<Vec<u8>> {
+    c.query_row("SELECT wert FROM geheimnisse WHERE name = ?1", [name], |r| r.get(0)).optional().ok().flatten()
+}
+
+pub fn geheimnis_setzen(c: &Connection, name: &str, wert: &[u8]) -> rusqlite::Result<()> {
+    c.execute("INSERT OR REPLACE INTO geheimnisse VALUES (?1, ?2)", params![name, wert]).map(|_| ())
+}
+
+pub fn einstellung(c: &Connection, name: &str) -> String {
+    c.query_row("SELECT wert FROM einstellungen WHERE name = ?1", [name], |r| r.get(0)).unwrap_or_default()
+}
+
+pub fn einstellung_setzen(c: &Connection, name: &str, wert: &str) -> rusqlite::Result<()> {
+    c.execute("INSERT OR REPLACE INTO einstellungen VALUES (?1, ?2)", params![name, wert]).map(|_| ())
+}
+
+/// Merkt sich je Tag, mit welcher Version eine Server-Adresse gemeldet hat (90 Tage).
+pub fn version_merken(c: &Connection, adresse: &str, version: &str, t: i64) {
+    let tag = t / 86400 * 86400;
+    let _ = c.execute("INSERT OR REPLACE INTO versionen VALUES (?1, ?2, ?3)", params![tag, adresse, version]);
+    let _ = c.execute("DELETE FROM versionen WHERE tag < ?1", [t - 90 * 86400]);
+}
+
+/// Je Tag und Version die Zahl der Server, seit `seit`.
+pub fn versionsverlauf(c: &Connection, seit: i64) -> rusqlite::Result<Vec<(i64, String, i64)>> {
+    let mut s = c.prepare(
+        "SELECT tag, version, COUNT(*) FROM versionen WHERE tag >= ?1 GROUP BY tag, version ORDER BY tag, version",
+    )?;
+    let v = s.query_map([seit], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect();
+    v
 }

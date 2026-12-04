@@ -25,6 +25,9 @@ pub enum Frage {
     SperrTage(i64),
     SperrGrund(i64, i64),
     ServerGrund(String),
+    /// Neueste Version veröffentlichen, dann den Hinweis dazu.
+    Version,
+    VersionHinweis(String),
     /// Konto löschen: Name zur Bestätigung eintippen.
     Loeschen(i64, String),
 }
@@ -113,6 +116,10 @@ impl Zustand {
             KeyCode::Char('b') => self.sperre_beginnen(),
             KeyCode::Char('u') => self.entsperren(),
             KeyCode::Char('x') if self.reiter == Reiter::Spieler => self.loeschen_beginnen(),
+            KeyCode::Char('v') if self.reiter == Reiter::Server => {
+                let alt = self.status["neueste_version"].as_str().unwrap_or("").to_string();
+                self.fragen(Frage::Version, &alt)
+            }
             _ => {}
         }
     }
@@ -172,6 +179,12 @@ impl Zustand {
             },
             Some(Frage::SperrGrund(id, tage)) => self.quelle.konto_sperren(id, tage, &text).map(|_| ()),
             Some(Frage::ServerGrund(a)) => self.quelle.server_sperren(&a, &text).map(|_| ()),
+            Some(Frage::Version) => {
+                let alt = self.status["hinweis"].as_str().unwrap_or("").to_string();
+                self.fragen(Frage::VersionHinweis(text), &alt);
+                return;
+            }
+            Some(Frage::VersionHinweis(v)) => self.quelle.version_setzen(&v, &text).map(|_| ()),
             Some(Frage::Loeschen(id, name)) if text == name => self.quelle.konto_loeschen(id).map(|_| ()),
             Some(Frage::Loeschen(..)) => Err("Name stimmt nicht, nichts gelöscht".to_string()),
             None => Ok(()),
