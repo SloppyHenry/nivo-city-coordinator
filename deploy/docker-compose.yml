@@ -15,6 +15,10 @@ services:
       # Schlüssel der Datenbank (≥ 32 Zeichen, in deploy/.env). Ohne ihn sind Datenbank
       # und Sicherungen unlesbar: zusätzlich außerhalb des Servers aufbewahren!
       NPL_DB_SCHLUESSEL: ${NPL_DB_SCHLUESSEL:?NPL_DB_SCHLUESSEL fehlt in deploy/.env}
+      NPL_PRUEFEN: ${NPL_PRUEFEN:-1}
+      NPL_PRIVAT_ERLAUBT: ${NPL_PRIVAT_ERLAUBT:-0}
+      # IPs des Reverse-Proxys (Pangolin/Traefik), denen X-Forwarded-For geglaubt wird.
+      NPL_PROXY: ${NPL_PROXY:-}
     ports:
       - "${NPL_BIND:-0.0.0.0}:${NPL_PORT:-24570}:24570"
     volumes:

@@ -1,11 +1,13 @@
 //! Listendienst: Öffentliche Server melden sich jede Minute, Spiele holen die Liste.
 //! Die Meldungen liegen nur im Speicher; Konten, Sperren und Verlauf in SQLite (`db`).
 #![warn(clippy::too_many_lines)]
+pub mod absender;
 pub mod admin;
 pub mod api;
 pub mod datenschutz;
 pub mod db;
 pub mod konten;
+pub mod pruefung;
 pub mod token;
 pub mod verschluesselung;
 pub mod zentrale;
@@ -59,6 +61,12 @@ pub struct Liste {
     tokens: HashMap<String, (String, i64)>,
     /// Vom Betreiber gesperrte Server-Adressen (dauerhaft in `db`).
     pub gesperrt: HashSet<String>,
+    /// Nur Einträge zeigen, deren Adresse der Koordinator selbst erreicht hat (`pruefung`).
+    pub pruefen: bool,
+    /// Adresse → zuletzt erfolgreich geprüft.
+    bestaetigt: HashMap<String, i64>,
+    /// Adresse → letzter Fehlschlag (für Pause und Protokoll).
+    fehler: HashMap<String, i64>,
 }
 
 /// Abgelehnte Meldung: HTTP-Status und Text.
@@ -167,15 +175,50 @@ impl Liste {
         self.tokens.remove(adresse);
     }
 
+    /// Gemeldete Adressen, die geprüft werden sollten (neu, abgelaufen; nach Fehler 1 Minute Pause).
+    pub fn zu_pruefen(&mut self, t: i64) -> Vec<String> {
+        if !self.pruefen {
+            return Vec::new();
+        }
+        self.aufraeumen(t);
+        let mut v: Vec<String> = self
+            .eintraege
+            .keys()
+            .filter(|a| self.bestaetigt.get(*a).is_none_or(|z| t - z >= pruefung::GUELTIG))
+            .filter(|a| self.fehler.get(*a).is_none_or(|z| t - z >= 60))
+            .cloned()
+            .collect();
+        v.sort();
+        v
+    }
+
+    pub fn geprueft(&mut self, adresse: &str, t: i64) {
+        self.bestaetigt.insert(adresse.to_string(), t);
+        self.fehler.remove(adresse);
+    }
+
+    /// Fehlschlag merken; true beim ersten Fehlschlag in Folge (dann protokollieren).
+    pub fn fehlgeschlagen(&mut self, adresse: &str, t: i64) -> bool {
+        self.bestaetigt.remove(adresse);
+        self.fehler.insert(adresse.to_string(), t).is_none()
+    }
+
+    fn sichtbar(&self, e: &Eintrag, t: i64) -> bool {
+        !self.pruefen || self.bestaetigt.get(&e.adresse).is_some_and(|z| t - z < pruefung::GUELTIG + 120)
+    }
+
     pub fn aufraeumen(&mut self, t: i64) {
         self.eintraege.retain(|_, e| t - e.gesehen < ABLAUF);
         self.bremse.retain(|_, (m, _)| *m >= t / 60 - 1);
         self.tokens.retain(|_, (_, bis)| *bis > t);
+        let e = &self.eintraege;
+        self.bestaetigt.retain(|a, _| e.contains_key(a));
+        self.fehler.retain(|a, _| e.contains_key(a));
     }
 
     pub fn alle(&mut self, t: i64) -> Vec<Eintrag> {
         self.aufraeumen(t);
-        let mut v: Vec<Eintrag> = self.eintraege.values().cloned().collect();
+        let mut v: Vec<Eintrag> = self.eintraege.values().filter(|e| self.sichtbar(e, t)).cloned().collect();
         v.sort_by(|a, b| b.spieler.cmp(&a.spieler).then(a.name.cmp(&b.name)));
         v
     }
@@ -246,6 +289,19 @@ mod tests {
         assert_eq!(l.melden("6.6.6.6", e(), "falsch", 61).unwrap_err(), Ablehnung(403, "Server-Token falsch"));
         assert_eq!(l.melden("1.1.1.1", e(), &token, 122), Ok(None));
         assert!(l.melden("6.6.6.6", e(), "", 122 + TOKEN_GILT).unwrap().is_some(), "verfallen: neu vergeben");
+    }
+
+    #[test]
+    fn nur_gepruefte_sichtbar() {
+        let mut l = Liste { pruefen: true, ..Liste::default() };
+        l.melden("1.1.1.1", pruefen(&meldung("wss://c.example.org")).unwrap(), "", 0).unwrap();
+        assert!(l.alle(0).is_empty(), "ungeprüft unsichtbar");
+        assert_eq!(l.zu_pruefen(0), vec!["wss://c.example.org".to_string()]);
+        assert!(l.fehlgeschlagen("wss://c.example.org", 0));
+        assert!(l.zu_pruefen(30).is_empty(), "Pause nach Fehler");
+        l.geprueft("wss://c.example.org", 70);
+        assert_eq!(l.alle(70).len(), 1);
+        assert!(l.zu_pruefen(80).is_empty());
     }
 
     #[test]

@@ -148,7 +148,7 @@ fn verschluesselt_mit_schluessel_und_sicherung() {
     let app = Zentrale::oeffnen_mit(ordner, &geheim).unwrap();
     assert_eq!(app.schluessel.to_bytes(), [7u8; 32], "alte Schlüsseldatei übernommen");
     assert!(!std::path::Path::new(&format!("{ordner}/token.key")).exists(), "Datei danach weg");
-    npv_liste::konten::registrieren(&app, "Zora", "zora@example.org", "geheim123", true, 1).unwrap();
+    npv_liste::konten::registrieren(&app, "Zora", "zora@example.org", "geheim123", true, "", 1).unwrap();
     npv_liste::datenschutz::sichern(&app, 2).unwrap();
     drop(app);
     for datei in ["koordinator.db", "sicherung/koordinator.db"] {

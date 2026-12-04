@@ -23,6 +23,15 @@ async fn main() {
     let app = npv_liste::zentrale::Zentrale::oeffnen(&var("NPL_DATEN", "daten")).unwrap_or_else(|e| beenden(e));
     let (oeffentlich, verwaltung) = (binden(&adresse).await, binden(&admin).await);
     tracing::info!("Koordinator auf {adresse}, Verwaltung auf {admin}");
+    // Gemeldete Adressen selbst prüfen (NPL_PRUEFEN=0 schaltet ab, NPL_PRIVAT_ERLAUBT=1 für LAN).
+    if var("NPL_PRUEFEN", "1") != "0" {
+        app.liste.lock().unwrap_or_else(|e| e.into_inner()).pruefen = true;
+        let (liste, db) = (app.liste.clone(), app.clone());
+        let privat = var("NPL_PRIVAT_ERLAUBT", "0") == "1";
+        tokio::spawn(npv_liste::pruefung::schleife(liste, privat, move |t| {
+            npv_liste::db::protokollieren(&npv_liste::db::sperre(&db.db), "pruefung", t, npv_liste::jetzt());
+        }));
+    }
     let messer = app.clone();
     tokio::spawn(async move {
         loop {

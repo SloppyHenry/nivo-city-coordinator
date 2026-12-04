@@ -1,6 +1,8 @@
 //! Signierte Anmelde-Tokens (Ed25519). Spielserver prüfen sie mit dem öffentlichen
 //! Schlüssel von `GET /schluessel`, ohne beim Koordinator nachzufragen.
-//! Form: `base64url(json).base64url(signatur)`, JSON: `{sub, name, v, exp}`.
+//! Form: `base64url(json).base64url(signatur)`, JSON: `{sub, name, v, exp, aud}`.
+//! `aud` ist die Adresse des Servers, für den das Token gilt; ein Server nimmt nur Tokens
+//! mit seiner eigenen Adresse an. Leer: gilt auf keinem Spielserver.
 use base64::engine::general_purpose::URL_SAFE_NO_PAD as B64;
 use base64::Engine;
 use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
@@ -16,6 +18,8 @@ pub struct Inhalt {
     /// Kontoversion: steigt bei Sperre und Passwortwechsel, alte Tokens gelten dann nicht mehr.
     pub v: i64,
     pub exp: i64,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub aud: String,
 }
 
 /// Signierschlüssel aus der (verschlüsselten) Datenbank. Eine alte Schlüsseldatei
@@ -44,6 +48,11 @@ pub fn ausstellen(k: &SigningKey, i: &Inhalt) -> String {
     format!("{}.{}", B64.encode(&json), B64.encode(sig.to_bytes()))
 }
 
+/// Prüft Signatur, Ablauf und Zielserver (`fuer` = eigene Adresse des prüfenden Servers).
+pub fn pruefen_fuer(k: &VerifyingKey, token: &str, fuer: &str, jetzt: i64) -> Option<Inhalt> {
+    pruefen(k, token, jetzt).filter(|i| !fuer.is_empty() && i.aud == fuer)
+}
+
 /// Prüft Signatur und Ablauf; die Kontoversion prüft der Aufrufer.
 pub fn pruefen(k: &VerifyingKey, token: &str, jetzt: i64) -> Option<Inhalt> {
     let (a, b) = token.split_once('.')?;
@@ -61,10 +70,12 @@ mod tests {
     #[test]
     fn echt_falsch_und_abgelaufen() {
         let k = SigningKey::generate(&mut rand::rngs::OsRng);
-        let i = Inhalt { sub: 7, name: "nova".into(), v: 0, exp: 100 };
+        let i = Inhalt { sub: 7, name: "nova".into(), v: 0, exp: 100, aud: "wss://a.example.org".into() };
         let t = ausstellen(&k, &i);
         assert_eq!(pruefen(&k.verifying_key(), &t, 50), Some(i));
         assert_eq!(pruefen(&k.verifying_key(), &t, 100), None, "abgelaufen");
+        assert!(pruefen_fuer(&k.verifying_key(), &t, "wss://a.example.org", 50).is_some());
+        assert_eq!(pruefen_fuer(&k.verifying_key(), &t, "wss://b.example.org", 50), None, "anderer Server");
         let fremd = SigningKey::generate(&mut rand::rngs::OsRng);
         assert_eq!(pruefen(&fremd.verifying_key(), &t, 50), None, "fremder Schlüssel");
         let mut kaputt = t.clone();

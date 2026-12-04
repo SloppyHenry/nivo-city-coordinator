@@ -62,11 +62,23 @@ pub fn sperrtext(k: &Konto, t: i64) -> Option<String> {
     })
 }
 
-fn token_fuer(z: &Zentrale, k: &Konto, t: i64) -> String {
-    token::ausstellen(
-        &z.schluessel,
-        &Inhalt { sub: k.id, name: k.name.clone(), v: k.version, exp: t + token::LAUFZEIT },
-    )
+/// Zielserver eines Tokens prüfen: leer oder eine `ws://`/`wss://`-Adresse.
+pub fn ziel_pruefen(server: &str) -> Result<(), Nein> {
+    let ok = server.is_empty()
+        || (server.len() <= 200
+            && ["ws://", "wss://"].iter().any(|p| server.starts_with(p))
+            && !server.contains(char::is_whitespace));
+    if ok {
+        Ok(())
+    } else {
+        Err(nein(400, "server muss eine ws:// oder wss://-Adresse sein"))
+    }
+}
+
+/// Token für Konto `k`, gültig nur auf dem Server `aud` (leer = nur zum Erneuern/Verwalten).
+fn token_fuer(z: &Zentrale, k: &Konto, aud: &str, t: i64) -> String {
+    let i = Inhalt { sub: k.id, name: k.name.clone(), v: k.version, exp: t + token::LAUFZEIT, aud: aud.into() };
+    token::ausstellen(&z.schluessel, &i)
 }
 
 /// `zugestimmt`: Der Datenschutzhinweis (`GET /datenschutz`) wurde bestätigt.
@@ -76,8 +88,10 @@ pub fn registrieren(
     email: &str,
     passwort: &str,
     zugestimmt: bool,
+    server: &str,
     t: i64,
 ) -> Result<String, Nein> {
+    ziel_pruefen(server)?;
     if !zugestimmt {
         return Err(nein(400, "Bitte den Datenschutzhinweis bestätigen (datenschutz: true)"));
     }
@@ -91,7 +105,7 @@ pub fn registrieren(
     db::protokollieren(&c, "konto", &format!("{name} registriert (#{id})"), t);
     db::angemeldet(&c, id, t).map_err(|_| nein(500, "Datenbankfehler"))?;
     let k = db::holen(&c, id).ok().flatten().ok_or_else(|| nein(500, "Datenbankfehler"))?;
-    Ok(token_fuer(z, &k, t))
+    Ok(token_fuer(z, &k, server, t))
 }
 
 /// Prüft Name/E-Mail und Passwort, ohne die Sperre zu beachten.
@@ -106,16 +120,19 @@ pub fn anmelden_ohne_sperre(z: &Zentrale, wer: &str, passwort: &str, t: i64) -> 
     Ok(k)
 }
 
-pub fn anmelden(z: &Zentrale, wer: &str, passwort: &str, t: i64) -> Result<String, Nein> {
+/// Anmelden für den Server `server` (Adresse aus der Serverliste); das Token gilt nur dort.
+pub fn anmelden(z: &Zentrale, wer: &str, passwort: &str, server: &str, t: i64) -> Result<String, Nein> {
+    ziel_pruefen(server)?;
     let k = anmelden_ohne_sperre(z, wer, passwort, t)?;
     if let Some(s) = sperrtext(&k, t) {
         return Err(Nein(403, s));
     }
     db::angemeldet(&db::sperre(&z.db), k.id, t).map_err(|_| nein(500, "Datenbankfehler"))?;
-    Ok(token_fuer(z, &k, t))
+    Ok(token_fuer(z, &k, server, t))
 }
 
-/// Neues Token gegen ein noch gültiges; scheitert nach Sperre oder Passwortwechsel.
+/// Neues Token gegen ein noch gültiges, für denselben Server (der Zielserver lässt sich
+/// nicht ändern, sonst könnte ein Server fremde Tokens umwidmen); scheitert nach Sperre.
 pub fn erneuern(z: &Zentrale, alt: &str, t: i64) -> Result<String, Nein> {
     let i = token::pruefen(&z.schluessel.verifying_key(), alt, t).ok_or_else(|| nein(401, "Token ungültig"))?;
     let k = db::holen(&db::sperre(&z.db), i.sub).ok().flatten().ok_or_else(|| nein(401, "Token ungültig"))?;
@@ -125,7 +142,7 @@ pub fn erneuern(z: &Zentrale, alt: &str, t: i64) -> Result<String, Nein> {
     if let Some(s) = sperrtext(&k, t) {
         return Err(Nein(403, s));
     }
-    Ok(token_fuer(z, &k, t))
+    Ok(token_fuer(z, &k, &i.aud, t))
 }
 
 impl Konto {
