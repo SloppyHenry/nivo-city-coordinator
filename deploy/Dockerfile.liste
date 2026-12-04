@@ -1,6 +1,6 @@
 # Koordinator (Serverliste, zentrale Konten, Terminal-Dashboard) für Nivo City.
 # Bauen aus dem Projektordner:
-#   docker build -f deploy/Dockerfile.liste -t neonpixel-liste .
+#   docker build -f deploy/Dockerfile.liste -t nivo-city-liste .
 FROM rust:1-bookworm AS bau
 WORKDIR /bau
 COPY . ./
