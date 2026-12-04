@@ -30,7 +30,7 @@ pub fn zeichnen(f: &mut Frame, z: &Zustand) {
             .areas(f.area());
     let jetzt = n(&z.status, "jetzt");
     let titel = format!(
-        " LOWLIGHT KOORDINATOR   {} UTC   läuft {}",
+        " NIVO CITY KOORDINATOR   {} UTC   läuft {}",
         datum(jetzt),
         alter(jetzt, n(&z.status, "laeuft_seit")).replace("vor ", "seit ")
     );

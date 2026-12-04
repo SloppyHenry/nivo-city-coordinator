@@ -1,14 +1,14 @@
 # Koordinator (Serverliste, zentrale Konten). Start aus deploy/ (oder per deploy/install.sh):
 #   docker compose up -d --build
-# Dashboard: deploy/lowlight-dashboard (bzw. docker exec -it lowlight-koordinator lowlight-dashboard)
-name: lowlight-coordinator
+# Dashboard: deploy/nivo-city-dashboard (bzw. docker exec -it nivo-city-koordinator nivo-city-dashboard)
+name: nivo-city-coordinator
 services:
   liste:
     build:
       context: ..
       dockerfile: deploy/Dockerfile.liste
     image: neonpixel-liste:latest
-    container_name: lowlight-koordinator
+    container_name: nivo-city-koordinator
     init: true
     restart: unless-stopped
     environment:
@@ -24,4 +24,4 @@ services:
     volumes:
       # Konten-Datenbank und Token-Schlüssel im Host-Ordner: sichern!
       # Der Ordner muss uid 10001 (neon) gehören.
-      - "${NPL_DATENORDNER:-/lowlight-coordinator/daten}:/data"
+      - "${NPL_DATENORDNER:-/nivo-city-coordinator/daten}:/data"

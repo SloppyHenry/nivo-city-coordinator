@@ -1,4 +1,0 @@
-#!/bin/sh
-# Öffnet das Terminal-Dashboard des Koordinators, z. B. per
-#   ssh -t <server> lowlight-dashboard
-exec docker exec -it lowlight-koordinator lowlight-dashboard "$@"

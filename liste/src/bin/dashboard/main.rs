@@ -1,5 +1,5 @@
 //! Terminal-Dashboard des Koordinators: Server, Spieler, Sperren, Protokoll.
-//! Start auf dem Server: `lowlight-dashboard` (spricht mit `NPL_ADMIN_URL`,
+//! Start auf dem Server: `nivo-city-dashboard` (spricht mit `NPL_ADMIN_URL`,
 //! Standard http://127.0.0.1:24571, also aus dem Container heraus).
 mod ansicht;
 mod daten;

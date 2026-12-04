@@ -10,7 +10,7 @@ an. Port 24570 ist dann von außen zu.
    - **Authentifizierung aus** (Spiele und Server melden sich ohne Pangolin-Login)
    - SSL an (Let's Encrypt macht Pangolin)
 2. Prüfen: `curl https://liste.nahero.de/health` → `ok`
-3. Port schließen, in `~/lowlight-coordinator/deploy/.env`:
+3. Port schließen, in `~/nivo-city-coordinator/deploy/.env`:
    ```
    NPL_BIND=127.0.0.1
    ```
@@ -18,7 +18,7 @@ an. Port 24570 ist dann von außen zu.
    `docker compose up -d`.
 4. Absender-IP: Hinter Pangolin sieht der Koordinator nur die IP des Proxys. Damit die
    Bremsen je Spieler-IP wirken, in `.env` die Proxy-IP eintragen, z. B.
-   `NPL_PROXY=172.17.0.1` (welche IP ankommt, zeigt `docker logs lowlight-koordinator`
+   `NPL_PROXY=172.17.0.1` (welche IP ankommt, zeigt `docker logs nivo-city-koordinator`
    bzw. das Protokoll im Dashboard). Nur von dort wird `X-Forwarded-For` geglaubt.
-5. Danach in `lowlight-server` die Vorgabe `LISTENDIENST` auf
+5. Danach in `nivo-city-server` die Vorgabe `LISTENDIENST` auf
    `https://liste.nahero.de` umstellen.

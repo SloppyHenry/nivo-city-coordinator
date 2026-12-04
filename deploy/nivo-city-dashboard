@@ -1,0 +1,4 @@
+#!/bin/sh
+# Öffnet das Terminal-Dashboard des Koordinators, z. B. per
+#   ssh -t <server> nivo-city-dashboard
+exec docker exec -it nivo-city-koordinator nivo-city-dashboard "$@"

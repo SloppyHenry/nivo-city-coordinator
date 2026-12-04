@@ -1,4 +1,4 @@
-//! Adressprüfung gegen einen kleinen WebSocket-Server, der wie ein Lowlight-Server antwortet.
+//! Adressprüfung gegen einen kleinen WebSocket-Server, der wie ein Nivo-City-Server antwortet.
 use futures_util::{SinkExt, StreamExt};
 use tokio_tungstenite::tungstenite::Message;
 

@@ -9,7 +9,7 @@ name = "npv-liste"
 path = "src/main.rs"
 
 [[bin]]
-name = "lowlight-dashboard"
+name = "nivo-city-dashboard"
 path = "src/bin/dashboard/main.rs"
 
 [dependencies]

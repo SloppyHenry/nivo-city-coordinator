@@ -1,10 +1,10 @@
-Datenschutzhinweis für Lowlight-Konten
+Datenschutzhinweis für Nivo-City-Konten
 
-Verantwortlich: der Betreiber des Lowlight-Koordinators (Kontakt siehe Website des Betreibers).
+Verantwortlich: der Betreiber des Nivo-City-Koordinators (Kontakt siehe Website des Betreibers).
 
 Was gespeichert wird: Benutzername, E-Mail-Adresse (freiwillig), ein Hash des Passworts (Argon2, nie das Passwort selbst), Zeitpunkt der Registrierung und der letzten Anmeldung, Zahl der Anmeldungen, Sperren mit Grund sowie der Zeitpunkt, zu dem du diesem Hinweis zugestimmt hast. Ereignisse wie Registrierung, abgelehnte Anmeldungen und Sperren werden 90 Tage protokolliert. IP-Adressen werden nur kurz im Arbeitsspeicher gehalten, um Anfragen zu begrenzen, und nicht gespeichert.
 
-Wozu: Anmeldung auf Lowlight-Servern mit einem Konto, Schutz vor Missbrauch, Durchsetzen von Sperren.
+Wozu: Anmeldung auf Nivo-City-Servern mit einem Konto, Schutz vor Missbrauch, Durchsetzen von Sperren.
 
 Spielstände, Figuren, Chat und Rollen liegen nicht hier, sondern beim jeweiligen Spielserver und dessen Betreiber.
 

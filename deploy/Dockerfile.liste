@@ -1,4 +1,4 @@
-# Koordinator (Serverliste, zentrale Konten, Terminal-Dashboard) für Lowlight.
+# Koordinator (Serverliste, zentrale Konten, Terminal-Dashboard) für Nivo City.
 # Bauen aus dem Projektordner:
 #   docker build -f deploy/Dockerfile.liste -t neonpixel-liste .
 FROM rust:1-bookworm AS bau
@@ -13,7 +13,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends curl \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --create-home --uid 10001 neon \
     && mkdir -p /data /sicherung && chown neon:neon /data /sicherung
-COPY --from=bau /bau/target/release/npv-liste /bau/target/release/lowlight-dashboard /opt/liste/
+COPY --from=bau /bau/target/release/npv-liste /bau/target/release/nivo-city-dashboard /opt/liste/
 ENV NPL_ADRESSE=0.0.0.0:24570 NPL_ADMIN=127.0.0.1:24571 NPL_DATEN=/data NPL_SICHERUNG=/sicherung \
     PATH=/opt/liste:$PATH TERM=xterm-256color
 VOLUME /data

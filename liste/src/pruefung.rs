@@ -1,5 +1,5 @@
 //! Echtheit gemeldeter Adressen: Der Koordinator baut selbst eine WebSocket-Verbindung zur
-//! gemeldeten Adresse auf und stellt eine `auskunft`-Anfrage. Erst wenn dort ein Lowlight-
+//! gemeldeten Adresse auf und stellt eine `auskunft`-Anfrage. Erst wenn dort ein Nivo City-
 //! Server antwortet, erscheint der Eintrag in der Liste. So lassen sich keine fremden
 //! Adressen (z. B. eines anderen Servers oder einer Website) in die Liste schmuggeln.
 //!
@@ -68,7 +68,7 @@ fn ziel(adresse: &str) -> Option<(String, u16)> {
     }
 }
 
-/// Fragt den Server unter `adresse`; Ok, wenn ein Lowlight-Server antwortet.
+/// Fragt den Server unter `adresse`; Ok, wenn ein Nivo-City-Server antwortet.
 /// `privat`: auch private IPs erlauben (nur für Tests/LAN-Betrieb).
 pub async fn pruefen(adresse: &str, privat: bool) -> Result<(), String> {
     let (host, port) = ziel(adresse).ok_or("Adresse unlesbar")?;
