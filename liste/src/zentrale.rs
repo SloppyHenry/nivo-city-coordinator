@@ -13,6 +13,8 @@ pub struct Zentrale {
     /// IP → (Minute, Anzahl) für Anmelden und Registrieren.
     pub bremse: Mutex<HashMap<String, (i64, u32)>>,
     pub start: i64,
+    /// Ordner für Datenbank, Schlüssel und Sicherung.
+    pub daten: String,
 }
 
 pub type App = Arc<Zentrale>;
@@ -27,10 +29,10 @@ impl Zentrale {
         let db = db::oeffnen(&format!("{daten}/koordinator.db")).map_err(|e| format!("Datenbank: {e}"))?;
         let schluessel =
             crate::token::schluessel_laden(&format!("{daten}/token.key")).map_err(|e| format!("Schlüssel: {e}"))?;
-        Ok(Self::mit(db, schluessel))
+        Ok(Self::mit(db, schluessel, daten))
     }
 
-    pub fn mit(db: db::Db, schluessel: SigningKey) -> App {
+    pub fn mit(db: db::Db, schluessel: SigningKey, daten: &str) -> App {
         let mut liste = Liste::default();
         if let Ok(v) = db::gesperrte_server(&db::sperre(&db)) {
             liste.gesperrt = v.into_iter().map(|(a, _, _)| a).collect();
@@ -42,6 +44,7 @@ impl Zentrale {
             attrappe: crate::konten::hashen("attrappe-ohne-konto"),
             bremse: Mutex::new(HashMap::new()),
             start: crate::jetzt(),
+            daten: daten.to_string(),
         })
     }
 

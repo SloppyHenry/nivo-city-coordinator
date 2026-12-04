@@ -17,6 +17,8 @@ pub fn router(app: App) -> Router {
         .route("/admin/konten", get(suchen))
         .route("/admin/konten/{id}/sperren", post(sperren))
         .route("/admin/konten/{id}/entsperren", post(entsperren))
+        .route("/admin/konten/{id}/loeschen", post(loeschen))
+        .route("/admin/sichern", post(sichern))
         .route("/admin/protokoll", get(protokoll))
         .route("/admin/server/sperren", post(server_sperren))
         .route("/admin/server/entsperren", post(server_entsperren))
@@ -128,4 +130,23 @@ async fn server_entsperren(State(a): State<App>, Json(s): Json<ServerSperre>) ->
         db::protokollieren(&c, "server", &format!("Server {} entsperrt", s.adresse), jetzt());
     }
     ok(json!({"ok": weg}))
+}
+
+async fn loeschen(State(a): State<App>, Path(id): Path<i64>) -> Antwort {
+    let c = db::sperre(&a.db);
+    match db::loeschen(&c, id) {
+        Ok(true) => {
+            db::protokollieren(&c, "konto", &format!("Konto #{id} vom Betreiber gelöscht"), jetzt());
+            ok(json!({"ok": true}))
+        }
+        Ok(false) => fehler(StatusCode::NOT_FOUND, "Konto nicht gefunden"),
+        Err(_) => fehler(StatusCode::INTERNAL_SERVER_ERROR, "Datenbankfehler"),
+    }
+}
+
+async fn sichern(State(a): State<App>) -> Antwort {
+    match crate::datenschutz::sichern(&a, jetzt()) {
+        Ok(ordner) => ok(json!({"ok": true, "ordner": ordner})),
+        Err(e) => fehler(StatusCode::INTERNAL_SERVER_ERROR, &e),
+    }
 }

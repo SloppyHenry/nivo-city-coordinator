@@ -25,7 +25,7 @@ async fn post(c: &reqwest::Client, url: String, v: Value) -> (u16, Value) {
 async fn konto_ablauf_mit_sperre() {
     let (a, admin, app, _o) = starten().await;
     let c = reqwest::Client::new();
-    let neu = json!({"name": "Nova", "email": "nova@example.org", "passwort": "geheim123"});
+    let neu = json!({"name": "Nova", "email": "nova@example.org", "passwort": "geheim123", "datenschutz": true});
     let (code, r) = post(&c, format!("http://{a}/konto/registrieren"), neu.clone()).await;
     assert_eq!(code, 200, "{r}");
     assert_eq!(post(&c, format!("http://{a}/konto/registrieren"), neu).await.0, 409, "Name vergeben");
@@ -93,4 +93,33 @@ async fn schlechte_eingaben_und_server_sperre() {
     assert_eq!(post(&c, format!("http://{a}/melden"), m).await.0, 403);
     let k: Value = c.get(format!("http://{a}/schluessel")).send().await.unwrap().json().await.unwrap();
     assert_eq!(k["schluessel"].as_str().unwrap().len(), 43);
+}
+
+#[tokio::test]
+async fn datenschutz_auskunft_loeschen_sichern() {
+    let (a, admin, app, _o) = starten().await;
+    let c = reqwest::Client::new();
+    let hinweis = c.get(format!("http://{a}/datenschutz")).send().await.unwrap().text().await.unwrap();
+    assert!(hinweis.contains("Datenschutzhinweis"));
+    let ohne = json!({"name": "Kira", "email": "kira@example.org", "passwort": "geheim123"});
+    assert_eq!(post(&c, format!("http://{a}/konto/registrieren"), ohne).await.0, 400, "ohne Zustimmung");
+    let mit = json!({"name": "Kira", "email": "kira@example.org", "passwort": "geheim123", "datenschutz": true});
+    assert_eq!(post(&c, format!("http://{a}/konto/registrieren"), mit).await.0, 200);
+    let zugang = json!({"name": "Kira", "passwort": "geheim123"});
+    let (code, r) = post(&c, format!("http://{a}/konto/auskunft"), zugang.clone()).await;
+    assert_eq!(code, 200, "{r}");
+    assert_eq!(r["konto"]["email"], "kira@example.org");
+    assert!(r["datenschutz_bestaetigt"].as_i64().unwrap() > 0);
+    assert!(r.to_string().find("argon2id$").is_none(), "kein Hash in der Auskunft");
+    let (code, r) = post(&c, format!("http://{admin}/admin/sichern"), json!({})).await;
+    assert_eq!(code, 200, "{r}");
+    assert!(std::path::Path::new(&format!("{}/sicherung/koordinator.db", app.daten)).exists());
+    assert_eq!(
+        post(&c, format!("http://{a}/konto/loeschen"), json!({"name": "Kira", "passwort": "falsch123"})).await.0,
+        401
+    );
+    assert_eq!(post(&c, format!("http://{a}/konto/loeschen"), zugang.clone()).await.0, 200);
+    let p: Value = c.get(format!("http://{admin}/admin/protokoll")).send().await.unwrap().json().await.unwrap();
+    assert!(!p.to_string().contains("Kira"), "Name aus dem Protokoll entfernt: {p}");
+    assert_eq!(post(&c, format!("http://{a}/konto/anmelden"), zugang).await.0, 401, "Konto weg");
 }

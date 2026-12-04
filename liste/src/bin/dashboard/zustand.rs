@@ -25,6 +25,8 @@ pub enum Frage {
     SperrTage(i64),
     SperrGrund(i64, i64),
     ServerGrund(String),
+    /// Konto löschen: Name zur Bestätigung eintippen.
+    Loeschen(i64, String),
 }
 
 pub struct Zustand {
@@ -110,6 +112,7 @@ impl Zustand {
             }
             KeyCode::Char('b') => self.sperre_beginnen(),
             KeyCode::Char('u') => self.entsperren(),
+            KeyCode::Char('x') if self.reiter == Reiter::Spieler => self.loeschen_beginnen(),
             _ => {}
         }
     }
@@ -169,6 +172,8 @@ impl Zustand {
             },
             Some(Frage::SperrGrund(id, tage)) => self.quelle.konto_sperren(id, tage, &text).map(|_| ()),
             Some(Frage::ServerGrund(a)) => self.quelle.server_sperren(&a, &text).map(|_| ()),
+            Some(Frage::Loeschen(id, name)) if text == name => self.quelle.konto_loeschen(id).map(|_| ()),
+            Some(Frage::Loeschen(..)) => Err("Name stimmt nicht, nichts gelöscht".to_string()),
             None => Ok(()),
         };
         self.meldung = match ergebnis {
@@ -176,6 +181,13 @@ impl Zustand {
             Err(e) => format!("Fehler: {e}"),
         };
         self.aktualisieren();
+    }
+
+    fn loeschen_beginnen(&mut self) {
+        let k = self.konten.get(self.auswahl);
+        if let (Some(id), Some(name)) = (k.and_then(|k| k["id"].as_i64()), k.and_then(|k| k["name"].as_str())) {
+            self.fragen(Frage::Loeschen(id, name.to_string()), "");
+        }
     }
 
     fn entsperren(&mut self) {

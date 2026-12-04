@@ -64,6 +64,10 @@ impl Quelle {
         self.senden(&format!("/admin/konten/{id}/entsperren"), json!({}))
     }
 
+    pub fn konto_loeschen(&self, id: i64) -> Result<Value, String> {
+        self.senden(&format!("/admin/konten/{id}/loeschen"), json!({}))
+    }
+
     pub fn server_sperren(&self, adresse: &str, grund: &str) -> Result<Value, String> {
         self.senden("/admin/server/sperren", json!({"adresse": adresse, "grund": grund}))
     }

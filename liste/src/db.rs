@@ -49,6 +49,8 @@ pub fn oeffnen(pfad: &str) -> rusqlite::Result<Db> {
     let c = Connection::open(pfad)?;
     c.execute_batch("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;")?;
     c.execute_batch(SCHEMA)?;
+    // Spalten späterer Versionen nachtragen (Fehler = gibt es schon).
+    let _ = c.execute("ALTER TABLE konten ADD COLUMN datenschutz INTEGER NOT NULL DEFAULT 0", []);
     Ok(Arc::new(Mutex::new(c)))
 }
 
@@ -77,7 +79,7 @@ fn konto(r: &rusqlite::Row) -> rusqlite::Result<Konto> {
 pub fn anlegen(c: &Connection, name: &str, email: &str, hash: &str, t: i64) -> rusqlite::Result<Option<i64>> {
     let email = (!email.is_empty()).then_some(email);
     match c.execute(
-        "INSERT INTO konten (name, email, hash, erstellt) VALUES (?1, ?2, ?3, ?4)",
+        "INSERT INTO konten (name, email, hash, erstellt, datenschutz) VALUES (?1, ?2, ?3, ?4, ?4)",
         params![name, email, hash, t],
     ) {
         Ok(_) => Ok(Some(c.last_insert_rowid())),
@@ -177,4 +179,33 @@ pub fn gesperrte_server(c: &Connection) -> rusqlite::Result<Vec<(String, String,
     let mut s = c.prepare("SELECT adresse, grund, zeit FROM server_sperren ORDER BY zeit DESC")?;
     let v = s.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect();
     v
+}
+
+/// Löscht ein Konto und ersetzt seinen Namen im Protokoll; true, wenn es das Konto gab.
+pub fn loeschen(c: &Connection, id: i64) -> rusqlite::Result<bool> {
+    let Some(k) = holen(c, id)? else { return Ok(false) };
+    c.execute("DELETE FROM konten WHERE id = ?1", [id])?;
+    c.execute("UPDATE protokoll SET text = replace(text, ?1, '[gelöscht]')", [&k.name])?;
+    if !k.email.is_empty() {
+        c.execute("UPDATE protokoll SET text = replace(text, ?1, '[gelöscht]')", [&k.email])?;
+    }
+    Ok(true)
+}
+
+/// Protokollzeilen, die den Namen nennen (für die Datenauskunft).
+pub fn protokoll_zu(c: &Connection, name: &str) -> rusqlite::Result<Vec<Zeile>> {
+    let mut s = c.prepare("SELECT zeit, art, text FROM protokoll WHERE instr(text, ?1) > 0 ORDER BY id")?;
+    let v = s.query_map([name], |r| Ok(Zeile { zeit: r.get(0)?, art: r.get(1)?, text: r.get(2)? }))?.collect();
+    v
+}
+
+pub fn datenschutz_zeit(c: &Connection, id: i64) -> i64 {
+    c.query_row("SELECT datenschutz FROM konten WHERE id = ?1", [id], |r| r.get(0)).unwrap_or(0)
+}
+
+/// Schreibt eine in sich stimmige Kopie der Datenbank nach `ziel` (SQLite `VACUUM INTO`).
+pub fn sichern(c: &Connection, ziel: &str) -> rusqlite::Result<()> {
+    let _ = std::fs::remove_file(ziel);
+    c.execute("VACUUM INTO ?1", [ziel])?;
+    Ok(())
 }

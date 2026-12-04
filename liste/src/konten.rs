@@ -69,7 +69,18 @@ fn token_fuer(z: &Zentrale, k: &Konto, t: i64) -> String {
     )
 }
 
-pub fn registrieren(z: &Zentrale, name: &str, email: &str, passwort: &str, t: i64) -> Result<String, Nein> {
+/// `zugestimmt`: Der Datenschutzhinweis (`GET /datenschutz`) wurde bestätigt.
+pub fn registrieren(
+    z: &Zentrale,
+    name: &str,
+    email: &str,
+    passwort: &str,
+    zugestimmt: bool,
+    t: i64,
+) -> Result<String, Nein> {
+    if !zugestimmt {
+        return Err(nein(400, "Bitte den Datenschutzhinweis bestätigen (datenschutz: true)"));
+    }
     name_pruefen(name)?;
     email_pruefen(email)?;
     passwort_pruefen(passwort)?;
@@ -83,7 +94,8 @@ pub fn registrieren(z: &Zentrale, name: &str, email: &str, passwort: &str, t: i6
     Ok(token_fuer(z, &k, t))
 }
 
-pub fn anmelden(z: &Zentrale, wer: &str, passwort: &str, t: i64) -> Result<String, Nein> {
+/// Prüft Name/E-Mail und Passwort, ohne die Sperre zu beachten.
+pub fn anmelden_ohne_sperre(z: &Zentrale, wer: &str, passwort: &str, t: i64) -> Result<Konto, Nein> {
     let gefunden = db::finden(&db::sperre(&z.db), wer).map_err(|_| nein(500, "Datenbankfehler"))?;
     // Hash immer prüfen, damit die Antwortzeit nicht verrät, ob es das Konto gibt.
     let (k, hash) = gefunden.unwrap_or_else(|| (Konto::leer(), z.attrappe.clone()));
@@ -91,6 +103,11 @@ pub fn anmelden(z: &Zentrale, wer: &str, passwort: &str, t: i64) -> Result<Strin
         db::protokollieren(&db::sperre(&z.db), "fehlversuch", &format!("Anmeldung als „{wer}“ abgelehnt"), t);
         return Err(nein(401, "Name oder Passwort falsch"));
     }
+    Ok(k)
+}
+
+pub fn anmelden(z: &Zentrale, wer: &str, passwort: &str, t: i64) -> Result<String, Nein> {
+    let k = anmelden_ohne_sperre(z, wer, passwort, t)?;
     if let Some(s) = sperrtext(&k, t) {
         return Err(Nein(403, s));
     }

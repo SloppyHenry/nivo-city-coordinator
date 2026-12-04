@@ -3,6 +3,7 @@
 #![warn(clippy::too_many_lines)]
 pub mod admin;
 pub mod api;
+pub mod datenschutz;
 pub mod db;
 pub mod konten;
 pub mod token;

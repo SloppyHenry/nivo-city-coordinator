@@ -208,11 +208,14 @@ fn fusszeile(f: &mut Frame, r: Rect, z: &Zustand) {
                 Frage::SperrTage(id) => format!("Konto #{id} sperren: Dauer in Tagen (0 = dauerhaft)"),
                 Frage::SperrGrund(id, _) => format!("Konto #{id} sperren: Grund"),
                 Frage::ServerGrund(a) => format!("Server {a} sperren: Grund"),
+                Frage::Loeschen(id, name) => {
+                    format!("Konto #{id} ENDGÜLTIG löschen: zur Bestätigung „{name}“ eintippen")
+                }
             };
             format!("{frage}: {}▌   (Enter bestätigen, Esc abbrechen)", z.eingabe)
         }
         (None, Reiter::Spieler) => {
-            "↑↓ wählen  / suchen  b sperren  u entsperren  r neu laden  Tab/1-4 Reiter  q Ende".into()
+            "↑↓ wählen  / suchen  b sperren  u entsperren  x löschen  r neu laden  Tab/1-4 Reiter  q Ende".into()
         }
         (None, Reiter::Server) => {
             "↑↓ wählen  b Server sperren  u entsperren  r neu laden  Tab/1-4 Reiter  q Ende".into()

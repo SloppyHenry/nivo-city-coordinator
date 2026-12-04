@@ -3,9 +3,12 @@
 //! | Weg | Zweck |
 //! |---|---|
 //! | `GET /server`, `POST /melden` | Serverliste (siehe `lib.rs`) |
-//! | `POST /konto/registrieren` | `{name, email?, passwort}` → `{token}` |
+//! | `POST /konto/registrieren` | `{name, email?, passwort, datenschutz: true}` → `{token}` |
 //! | `POST /konto/anmelden` | `{name, passwort}` (Name oder E-Mail) → `{token}` |
 //! | `POST /konto/erneuern` | `{token}` → `{token}` |
+//! | `GET /datenschutz` | Datenschutzhinweis (Text); Registrieren verlangt `datenschutz: true` |
+//! | `POST /konto/auskunft` | `{name, passwort}` → alle gespeicherten Daten zum Konto |
+//! | `POST /konto/loeschen` | `{name, passwort}` → Konto endgültig löschen |
 //! | `GET /schluessel` | öffentlicher Ed25519-Schlüssel (Base64url) für die Spielserver |
 //! | `GET /sperren` | IDs der global gesperrten Konten |
 use crate::konten::{self, Nein};
@@ -25,6 +28,9 @@ pub fn router(app: App) -> Router {
         .route("/konto/registrieren", post(registrieren))
         .route("/konto/anmelden", post(anmelden))
         .route("/konto/erneuern", post(erneuern))
+        .route("/konto/auskunft", post(auskunft))
+        .route("/konto/loeschen", post(loeschen))
+        .route("/datenschutz", get(|| async { crate::datenschutz::hinweis() }))
         .route("/schluessel", get(schluessel))
         .route("/sperren", get(sperren))
         .layer(axum::extract::DefaultBodyLimit::max(4096))
@@ -64,7 +70,8 @@ async fn registrieren(
     }
     let (n, e, p) =
         (feld(&v, "name").to_string(), feld(&v, "email").to_string(), v["passwort"].as_str().unwrap_or("").to_string());
-    blockierend(move || konten::registrieren(&a, &n, &e, &p, jetzt())).await
+    let ja = v["datenschutz"].as_bool() == Some(true);
+    blockierend(move || konten::registrieren(&a, &n, &e, &p, ja, jetzt())).await
 }
 
 async fn anmelden(State(a): State<App>, ConnectInfo(von): ConnectInfo<SocketAddr>, Json(v): Json<Value>) -> Antwort {
@@ -86,4 +93,32 @@ async fn schluessel(State(a): State<App>) -> Json<Value> {
 async fn sperren(State(a): State<App>) -> Json<Value> {
     let ids = db::gesperrte(&db::sperre(&a.db), jetzt()).unwrap_or_default();
     Json(json!({"gesperrt": ids}))
+}
+
+/// Name und Passwort aus der Anfrage, sofern die IP noch versuchen darf.
+fn zugang(a: &App, von: SocketAddr, v: &Value) -> Option<(String, String)> {
+    a.darf(&von.ip().to_string(), jetzt())
+        .then(|| (feld(v, "name").to_string(), v["passwort"].as_str().unwrap_or("").to_string()))
+}
+
+fn fehler(Nein(code, text): Nein) -> Antwort {
+    (StatusCode::from_u16(code).unwrap_or(StatusCode::BAD_REQUEST), Json(json!({"text": text})))
+}
+
+async fn auskunft(State(a): State<App>, ConnectInfo(von): ConnectInfo<SocketAddr>, Json(v): Json<Value>) -> Antwort {
+    let Some((n, p)) = zugang(&a, von, &v) else { return gebremst() };
+    let r = tokio::task::spawn_blocking(move || crate::datenschutz::auskunft(&a, &n, &p, jetzt())).await;
+    match r.unwrap_or_else(|_| Err(Nein(500, "Fehler".into()))) {
+        Ok(daten) => (StatusCode::OK, Json(daten)),
+        Err(n) => fehler(n),
+    }
+}
+
+async fn loeschen(State(a): State<App>, ConnectInfo(von): ConnectInfo<SocketAddr>, Json(v): Json<Value>) -> Antwort {
+    let Some((n, p)) = zugang(&a, von, &v) else { return gebremst() };
+    let r = tokio::task::spawn_blocking(move || crate::datenschutz::loeschen(&a, &n, &p, jetzt())).await;
+    match r.unwrap_or_else(|_| Err(Nein(500, "Fehler".into()))) {
+        Ok(()) => (StatusCode::OK, Json(json!({"ok": true, "text": "Konto gelöscht"}))),
+        Err(n) => fehler(n),
+    }
 }
