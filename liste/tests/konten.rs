@@ -52,6 +52,7 @@ async fn konto_ablauf_mit_sperre() {
     assert_eq!(code, 403);
     assert!(r["text"].as_str().unwrap().contains("Cheats"));
     let s: Value = c.get(format!("http://{a}/sperren")).send().await.unwrap().json().await.unwrap();
+    assert_eq!(s["versionen"][id.to_string()], 1, "Sperre erhöht die Kontoversion");
     assert_eq!(s["gesperrt"], json!([id]));
     assert_eq!(post(&c, format!("http://{admin}/admin/konten/{id}/entsperren"), json!({})).await.0, 200);
     assert_eq!(

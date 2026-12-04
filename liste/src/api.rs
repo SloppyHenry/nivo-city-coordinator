@@ -12,7 +12,7 @@
 //! | `POST /konto/auskunft` | `{name, passwort}` → alle gespeicherten Daten zum Konto |
 //! | `POST /konto/loeschen` | `{name, passwort}` → Konto endgültig löschen |
 //! | `GET /schluessel` | öffentlicher Ed25519-Schlüssel (Base64url) für die Spielserver |
-//! | `GET /sperren` | IDs der global gesperrten Konten |
+//! | `GET /sperren` | `{gesperrt: [id], versionen: {id: v}}`: gesperrte Konten, aktuelle Kontoversionen |
 use crate::absender::Absender;
 use crate::konten::{self, Nein};
 use crate::zentrale::App;
@@ -97,8 +97,11 @@ async fn schluessel(State(a): State<App>) -> Json<Value> {
 }
 
 async fn sperren(State(a): State<App>) -> Json<Value> {
-    let ids = db::gesperrte(&db::sperre(&a.db), jetzt()).unwrap_or_default();
-    Json(json!({"gesperrt": ids}))
+    let c = db::sperre(&a.db);
+    let ids = db::gesperrte(&c, jetzt()).unwrap_or_default();
+    let versionen: serde_json::Map<String, Value> =
+        db::versionen(&c).unwrap_or_default().into_iter().map(|(id, v)| (id.to_string(), json!(v))).collect();
+    Json(json!({"gesperrt": ids, "versionen": versionen}))
 }
 
 /// Name und Passwort aus der Anfrage, sofern die IP noch versuchen darf.

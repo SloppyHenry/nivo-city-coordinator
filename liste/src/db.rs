@@ -142,6 +142,14 @@ pub fn gesperrte(c: &Connection, t: i64) -> rusqlite::Result<Vec<i64>> {
     v
 }
 
+/// Konto-ID → Version, nur für Konten mit Version > 0 (Sperre/Passwortwechsel). Damit
+/// verwerfen Spielserver ältere Tokens dieser Konten.
+pub fn versionen(c: &Connection) -> rusqlite::Result<Vec<(i64, i64)>> {
+    let mut s = c.prepare("SELECT id, version FROM konten WHERE version > 0 ORDER BY id")?;
+    let v = s.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect();
+    v
+}
+
 pub fn protokollieren(c: &Connection, art: &str, text: &str, t: i64) {
     let _ = c.execute("INSERT INTO protokoll (zeit, art, text) VALUES (?1, ?2, ?3)", params![t, art, text]);
     let _ = c.execute("DELETE FROM protokoll WHERE zeit < ?1", [t - 90 * 86400]);
