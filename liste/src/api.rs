@@ -6,12 +6,13 @@
 //! | `POST /melden` | Meldung eines Servers; Antwort nennt die neueste Version und einen Hinweis |
 //! | `GET /version` | neueste Version und Hinweis (vom Betreiber im Dashboard gesetzt) |
 //! | `POST /konto/registrieren` | `{name, email?, passwort, datenschutz: true, server?}` → `{token}` |
-//! | `POST /konto/anmelden` | `{name, passwort, server}` (Name oder E-Mail) → `{token}` nur für `server` |
+//! | `POST /konto/anmelden` | `{name, passwort, server}` (Name oder E-Mail) → `{token}` nur für `server` (`ws(s)://…` oder `nivo://join/<id>`) |
 //! | `POST /konto/erneuern` | `{token}` → `{token}` für denselben Server |
 //! | `GET /datenschutz` | Datenschutzhinweis (Text); Registrieren verlangt `datenschutz: true` |
 //! | `POST /konto/auskunft` | `{name, passwort}` → alle gespeicherten Daten zum Konto |
 //! | `POST /konto/loeschen` | `{name, passwort}` → Konto endgültig löschen |
 //! | `GET /schluessel` | öffentlicher Ed25519-Schlüssel (Base64url) für die Spielserver |
+//! | `/v1/…` | Server-IDs, Einladungscodes, Auflösung (siehe `v1.rs`) |
 //! | `GET /sperren` | `{gesperrt: [id], versionen: {id: v}}`: gesperrte Konten, aktuelle Kontoversionen |
 use crate::absender::Absender;
 use crate::konten::{self, Nein};
@@ -39,11 +40,18 @@ pub fn router(app: App) -> Router {
         .route("/melden", post(melden))
         .route("/version", get(version))
         .with_state(app.clone());
-    let liste = Router::new()
-        .route("/server", get(crate::server))
-        .route("/health", get(|| async { "ok" }))
-        .with_state(app.liste.clone());
-    liste.merge(konten)
+    let liste =
+        Router::new().route("/server", get(server)).route("/health", get(|| async { "ok" })).with_state(app.clone());
+    liste.merge(konten).merge(crate::v1::router(app))
+}
+
+/// Serverliste: gemeldete Adressen und öffentliche Server mit ID (`nivo://join/<id>`).
+async fn server(State(a): State<App>) -> impl axum::response::IntoResponse {
+    let t = jetzt();
+    let mut alle = a.liste.lock().unwrap_or_else(|e| e.into_inner()).alle(t);
+    alle.extend(a.vermittlung().oeffentliche(t));
+    alle.sort_by(|x, y| y.spieler.cmp(&x.spieler).then(x.name.cmp(&y.name)));
+    ([(axum::http::header::CACHE_CONTROL, crate::CACHE)], Json(json!({"server": alle})))
 }
 
 fn feld<'a>(v: &'a Value, k: &str) -> &'a str {

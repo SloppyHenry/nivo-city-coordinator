@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Nivo City · Koordinator</title>
+<link rel="stylesheet" href="/betrieb.css">
+<script src="/betrieb.js" defer></script>
+</head>
+<body>
+<header>
+  <h1>Nivo City <span>Koordinator</span></h1>
+  <nav id="reiter" hidden></nav>
+  <div id="sitzung" hidden><span id="ablauf"></span> <button id="abmelden" type="button">Abmelden</button></div>
+</header>
+<main>
+  <section id="anmeldung" hidden>
+    <h2>Anmelden</h2>
+    <p id="hinweis" class="leise"></p>
+    <form id="anmeldeformular" autocomplete="off">
+      <label>Passwort <input id="passwort" type="password" autocomplete="current-password" required maxlength="200"></label>
+      <label>Code aus der App <input id="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required></label>
+      <button type="submit">Anmelden</button>
+    </form>
+  </section>
+  <section id="inhalt" hidden></section>
+  <p id="meldung" role="status"></p>
+</main>
+</body>
+</html>

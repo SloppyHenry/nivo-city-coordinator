@@ -1,0 +1,15 @@
+# Übergang auf nahero.de (deploy/HTTPS.md, Variante B): Koordinator und Relay zusätzlich ins
+# Docker-Netz von Pangolin hängen, damit Traefik sie per Containername erreicht
+# (nivo-city-koordinator:24570, nivo-city-relay:24573). Pangolin selbst bleibt unverändert.
+# Einmal in deploy/.env: COMPOSE_FILE=docker-compose.yml:docker-compose.pangolin.yml
+# (dazu COMPOSE_PROFILES=relay), danach genügt `docker compose up -d --build`.
+# Name des Netzes: `docker network ls` (oft „pangolin“), sonst PANGOLIN_NETZ in .env setzen.
+services:
+  liste:
+    networks: [default, pangolin]
+  relay:
+    networks: [default, pangolin]
+networks:
+  pangolin:
+    name: ${PANGOLIN_NETZ:-pangolin}
+    external: true

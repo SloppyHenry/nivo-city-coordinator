@@ -7,15 +7,17 @@ use serde_json::Value;
 pub enum Reiter {
     Uebersicht,
     Server,
+    Ids,
     Spieler,
     Protokoll,
 }
 
-pub const REITER: [(Reiter, &str); 4] = [
+pub const REITER: [(Reiter, &str); 5] = [
     (Reiter::Uebersicht, "1 Übersicht"),
     (Reiter::Server, "2 Server"),
-    (Reiter::Spieler, "3 Spieler"),
-    (Reiter::Protokoll, "4 Protokoll"),
+    (Reiter::Ids, "3 Server-IDs"),
+    (Reiter::Spieler, "4 Spieler"),
+    (Reiter::Protokoll, "5 Protokoll"),
 ];
 
 /// Was eine Eingabezeile gerade abfragt.
@@ -86,9 +88,28 @@ impl Zustand {
             .collect()
     }
 
+    /// Server-ID-Zeilen: erst angemeldete, dann gesperrte IDs (ID, gesperrt?).
+    pub fn id_zeilen(&self) -> Vec<(String, bool)> {
+        let online = self.status["server_ids"].as_array().into_iter().flatten();
+        let gesperrt = self.status["gesperrte_server"].as_array().into_iter().flatten();
+        online
+            .map(|s| (s["id"].as_str().unwrap_or("").to_string(), false))
+            .chain(gesperrt.filter_map(|s| s[0].as_str()).filter(|a| !a.contains("://")).map(|a| (a.to_string(), true)))
+            .collect()
+    }
+
+    fn auswahl_zeile(&self) -> Option<(String, bool)> {
+        match self.reiter {
+            Reiter::Server => self.server_zeilen().get(self.auswahl).cloned(),
+            Reiter::Ids => self.id_zeilen().get(self.auswahl).cloned(),
+            _ => None,
+        }
+    }
+
     fn zeilen(&self) -> usize {
         match self.reiter {
             Reiter::Server => self.server_zeilen().len(),
+            Reiter::Ids => self.id_zeilen().len(),
             Reiter::Spieler => self.konten.len(),
             Reiter::Protokoll => self.protokoll.len(),
             Reiter::Uebersicht => 0,
@@ -101,9 +122,10 @@ impl Zustand {
         }
         match k.code {
             KeyCode::Char('q') | KeyCode::Esc => self.ende = true,
-            KeyCode::Char(c @ '1'..='4') => self.wechseln(REITER[(c as usize) - ('1' as usize)].0),
+            KeyCode::Char(c @ '1'..='5') => self.wechseln(REITER[(c as usize) - ('1' as usize)].0),
             KeyCode::Tab => {
-                self.wechseln(REITER[(REITER.iter().position(|r| r.0 == self.reiter).unwrap_or(0) + 1) % 4].0)
+                let i = REITER.iter().position(|r| r.0 == self.reiter).unwrap_or(0) + 1;
+                self.wechseln(REITER[i % REITER.len()].0)
             }
             KeyCode::Up => self.auswahl = self.auswahl.saturating_sub(1),
             KeyCode::Down => self.auswahl = (self.auswahl + 1).min(self.zeilen().saturating_sub(1)),
@@ -153,8 +175,8 @@ impl Zustand {
                     self.fragen(Frage::SperrTage(id), "0");
                 }
             }
-            Reiter::Server => {
-                if let Some((a, false)) = self.server_zeilen().get(self.auswahl).cloned() {
+            Reiter::Server | Reiter::Ids => {
+                if let Some((a, false)) = self.auswahl_zeile() {
                     self.fragen(Frage::ServerGrund(a), "");
                 }
             }
@@ -209,7 +231,7 @@ impl Zustand {
                 Some(id) => self.quelle.konto_entsperren(id),
                 None => return,
             },
-            Reiter::Server => match self.server_zeilen().get(self.auswahl).cloned() {
+            Reiter::Server | Reiter::Ids => match self.auswahl_zeile() {
                 Some((a, true)) => self.quelle.server_entsperren(&a),
                 _ => return,
             },

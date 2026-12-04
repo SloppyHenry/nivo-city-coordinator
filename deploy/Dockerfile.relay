@@ -1,0 +1,25 @@
+# iroh-relay für Nivo City (RELAY.md §8): springt ein, wenn Spieler und Server sich nicht
+# direkt erreichen. Reicht nur verschlüsselte QUIC-Pakete weiter.
+# Bauen aus dem Projektordner:
+#   docker build -f deploy/Dockerfile.relay -t nivo-city-relay .
+FROM rust:1-bookworm AS bau
+ENV CARGO_BUILD_JOBS=2
+# Version wie im Verwaltungsdienst und im Spiel (iroh 1.6).
+RUN cargo install --locked iroh-relay@1.6.0 --features server --root /opt/relay
+
+FROM debian:bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --create-home --uid 10002 relay \
+    && mkdir -p /zertifikate && chown relay:relay /zertifikate
+COPY --from=bau /opt/relay/bin/iroh-relay /usr/local/bin/iroh-relay
+# Drei Varianten (RELAY.md §8), Auswahl per Argument bzw. RELAY_KONFIG in docker-compose.yml:
+#   relay.toml       HTTP auf 24573 hinter einem TLS-Proxy (Übergang: Pangolin), ohne QAD
+#   relay-qad.toml   wie oben, dazu QUIC-Adressermittlung auf 7842/udp (Zertifikat nötig)
+#   relay-eigen.toml eigener Server: Let's Encrypt auf 80/443, QAD auf 7842/udp
+COPY deploy/relay.toml deploy/relay-qad.toml deploy/relay-eigen.toml /etc/iroh-relay/
+USER relay
+WORKDIR /zertifikate
+EXPOSE 24573/tcp 7842/udp 80/tcp 443/tcp
+ENTRYPOINT ["iroh-relay", "--config-path"]
+CMD ["/etc/iroh-relay/relay.toml"]

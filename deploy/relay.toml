@@ -1,0 +1,17 @@
+# iroh-relay 1.6 hinter einem TLS-Proxy (Übergang: nahero.de mit Pangolin, deploy/HTTPS.md).
+# Pangolin macht TLS für https://relay.nivo-game.de und reicht HTTP samt WebSocket-Upgrade
+# an diesen Port weiter. Ohne [tls] gibt es keine QUIC-Adressermittlung (QAD, UDP 7842):
+# iroh-relay verlangt dafür ein Zertifikat, siehe relay-qad.toml.
+enable_relay = true
+http_bind_addr = "[::]:24573"
+enable_quic_addr_discovery = false
+enable_metrics = true
+metrics_bind_addr = "127.0.0.1:9090"
+
+# Grenzen je Verbindung (RELAY.md §7: Vorschlag 2 MB/s, Spitze 4 MB/s).
+[limits.client.rx]
+bytes_per_second = 2000000
+max_burst_bytes = 4000000
+
+[access.http]
+url = "http://liste:24570/v1/relay/zugang"

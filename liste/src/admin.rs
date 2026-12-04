@@ -51,6 +51,7 @@ async fn status(State(a): State<App>) -> Json<Value> {
         "fehlversuche_24h": z("SELECT COUNT(*) FROM protokoll WHERE art = 'fehlversuch' AND zeit > ?1 - 86400"),
         "verlauf": db::verlauf(&c, t - 86400).unwrap_or_default(),
         "gesperrte_server": db::gesperrte_server(&c).unwrap_or_default(),
+        "server_ids": a.vermittlung().alle(t),
         "versionsverlauf": db::versionsverlauf(&c, t - 30 * 86400).unwrap_or_default(),
         "neueste_version": db::einstellung(&c, "neueste_version"),
         "hinweis": db::einstellung(&c, "hinweis"),
@@ -115,8 +116,15 @@ struct ServerSperre {
     grund: String,
 }
 
-async fn server_sperren(State(a): State<App>, Json(s): Json<ServerSperre>) -> Antwort {
+/// Server-IDs in Normalform, Adressen unverändert.
+fn ziel(adresse: &str) -> String {
+    crate::vermittlung::id_normal(adresse).unwrap_or_else(|| adresse.trim().to_string())
+}
+
+async fn server_sperren(State(a): State<App>, Json(mut s): Json<ServerSperre>) -> Antwort {
     let t = jetzt();
+    s.adresse = ziel(&s.adresse);
+    a.vermittlung().sperren(&s.adresse);
     let c = db::sperre(&a.db);
     if db::server_sperren(&c, &s.adresse, &s.grund, t).is_err() {
         return fehler(StatusCode::INTERNAL_SERVER_ERROR, "Datenbankfehler");
@@ -126,7 +134,8 @@ async fn server_sperren(State(a): State<App>, Json(s): Json<ServerSperre>) -> An
     ok(json!({"ok": true}))
 }
 
-async fn server_entsperren(State(a): State<App>, Json(s): Json<ServerSperre>) -> Antwort {
+async fn server_entsperren(State(a): State<App>, Json(mut s): Json<ServerSperre>) -> Antwort {
+    s.adresse = ziel(&s.adresse);
     let c = db::sperre(&a.db);
     let weg = db::server_entsperren(&c, &s.adresse).unwrap_or(false);
     a.liste.lock().unwrap_or_else(|e| e.into_inner()).gesperrt.remove(&s.adresse);
