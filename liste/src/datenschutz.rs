@@ -51,3 +51,19 @@ pub fn sichern(z: &Zentrale, t: i64) -> Result<String, String> {
     db::protokollieren(&db::sperre(&z.db), "sicherung", "Sicherung geschrieben", t);
     Ok(ordner)
 }
+
+/// Tägliche Sicherung nach `NPL_SICHERUNG/<datum>/`, behält die letzten `behalten` Stände.
+pub fn sichern_nach(z: &Zentrale, wurzel: &str, behalten: usize, t: i64) -> Result<String, String> {
+    let quelle = sichern(z, t)?;
+    let stand = format!("{wurzel}/{}", t / 86400 * 86400);
+    std::fs::create_dir_all(&stand).map_err(|e| e.to_string())?;
+    for datei in ["koordinator.db", "token.key"] {
+        std::fs::copy(format!("{quelle}/{datei}"), format!("{stand}/{datei}")).map_err(|e| e.to_string())?;
+    }
+    let mut alle: Vec<_> = std::fs::read_dir(wurzel).map_err(|e| e.to_string())?.flatten().map(|e| e.path()).collect();
+    alle.sort();
+    for alt in alle.iter().rev().skip(behalten) {
+        let _ = std::fs::remove_dir_all(alt);
+    }
+    Ok(stand)
+}

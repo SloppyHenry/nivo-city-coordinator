@@ -15,7 +15,7 @@ sudo deploy/install.sh [--port 24570]
 ```
 
 Dashboard auf dem Server: `lowlight-dashboard` (bzw. `ssh -t <server> lowlight-dashboard`); Tasten 1–4 Reiter, `/` Spieler suchen, `b` sperren, `u` entsperren, `q` Ende.
-Daten (Konten-Datenbank, Signierschlüssel) liegen im Volume `lowlight-coordinator_koordinator`. Sicherung: `deploy/sichern.sh` (täglich per cron, behält 14 Stände).
+Daten (Konten-Datenbank, Signierschlüssel) liegen im Host-Ordner `/lowlight-coordinator/daten` (Bind-Mount, uid 10001; `NPL_DATENORDNER`). Sicherung: `deploy/sichern.sh` (täglich per cron, behält 14 Stände).
 Datenschutz: Hinweis unter `GET /datenschutz` (Text in `deploy/datenschutz.txt` oder Datei aus `NPL_DATENSCHUTZ`), Auskunft und Löschen per `POST /konto/auskunft` und `/konto/loeschen`.
 
 Entfernen: `sudo deploy/install.sh --entfernen`. Der öffentliche Listendienst läuft unter `http://nahero.de:24570`; neue Verwaltungsdienste melden sich dort standardmäßig.

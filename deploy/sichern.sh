@@ -1,7 +1,8 @@
 #!/bin/sh
 # Sichert Konten-Datenbank und Signierschlüssel des Koordinators nach
 # ${SICHERUNG:-$HOME/sicherungen/lowlight-koordinator}/<datum>/ und behält 14 Stände.
-# Täglich per cron, z. B.:  30 3 * * * $HOME/lowlight-coordinator/deploy/sichern.sh
+# Der Dienst sichert sich selbst täglich ins Volume `sicherung`; dieses Skript holt
+# zusätzlich einen Stand auf den Host (von Hand oder per cron/Timer, wo vorhanden).
 set -eu
 CONTAINER="${CONTAINER:-lowlight-koordinator}"
 ZIEL="${SICHERUNG:-$HOME/sicherungen/lowlight-koordinator}"

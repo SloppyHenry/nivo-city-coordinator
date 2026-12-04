@@ -12,9 +12,9 @@ FROM debian:bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends curl \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --create-home --uid 10001 neon \
-    && mkdir -p /data && chown neon:neon /data
+    && mkdir -p /data /sicherung && chown neon:neon /data /sicherung
 COPY --from=bau /bau/target/release/npv-liste /bau/target/release/lowlight-dashboard /opt/liste/
-ENV NPL_ADRESSE=0.0.0.0:24570 NPL_ADMIN=127.0.0.1:24571 NPL_DATEN=/data \
+ENV NPL_ADRESSE=0.0.0.0:24570 NPL_ADMIN=127.0.0.1:24571 NPL_DATEN=/data NPL_SICHERUNG=/sicherung \
     PATH=/opt/liste:$PATH TERM=xterm-256color
 VOLUME /data
 USER neon

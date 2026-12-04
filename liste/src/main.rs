@@ -1,6 +1,7 @@
 //! Start des Koordinators. Umgebung:
 //! `NPL_ADRESSE` (öffentlich, Standard 0.0.0.0:24570), `NPL_ADMIN` (Dashboard, Standard
-//! 127.0.0.1:24571), `NPL_DATEN` (Datenbank und Schlüssel, Standard `daten`).
+//! 127.0.0.1:24571), `NPL_DATEN` (Datenbank und Schlüssel, Standard `daten`),
+//! `NPL_SICHERUNG` (Ordner für die tägliche Sicherung, 14 Stände; leer = aus).
 use std::net::SocketAddr;
 
 fn beenden(t: String) -> ! {
@@ -29,6 +30,18 @@ async fn main() {
             tokio::time::sleep(std::time::Duration::from_secs(60)).await;
         }
     });
+    if let Ok(wurzel) = std::env::var("NPL_SICHERUNG") {
+        let sicherer = app.clone();
+        tokio::spawn(async move {
+            loop {
+                match npv_liste::datenschutz::sichern_nach(&sicherer, &wurzel, 14, npv_liste::jetzt()) {
+                    Ok(stand) => tracing::info!("Sicherung: {stand}"),
+                    Err(e) => tracing::error!("Sicherung fehlgeschlagen: {e}"),
+                }
+                tokio::time::sleep(std::time::Duration::from_secs(86400)).await;
+            }
+        });
+    }
     let admin_app = npv_liste::admin::router(app.clone());
     tokio::spawn(async move { axum::serve(verwaltung, admin_app).await });
     let dienst = npv_liste::api::router(app).into_make_service_with_connect_info::<SocketAddr>();
