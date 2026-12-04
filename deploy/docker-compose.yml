@@ -7,7 +7,7 @@ services:
     build:
       context: ..
       dockerfile: deploy/Dockerfile.liste
-    image: neonpixel-liste:latest
+    image: nivo-city-liste:latest
     container_name: nivo-city-koordinator
     init: true
     restart: unless-stopped
