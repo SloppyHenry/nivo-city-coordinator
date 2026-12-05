@@ -1,47 +1,99 @@
+/* Leitsystem-Stil wie Spiel, Website und Server-Verwaltung.
+   Farben aus der NeonPalette (nivo-city-server/verwaltung/web/css/farben.css). */
+@font-face { font-family: "Plex Sans"; src: url("/schrift/IBMPlexSans-Regular.ttf") format("truetype"); font-display: swap; }
+@font-face { font-family: "Plex Sans"; src: url("/schrift/IBMPlexSans-Medium.ttf") format("truetype"); font-weight: 500; font-display: swap; }
+@font-face { font-family: "Plex Mono"; src: url("/schrift/IBMPlexMono-Regular.ttf") format("truetype"); font-display: swap; }
+@font-face { font-family: "Plex Mono"; src: url("/schrift/IBMPlexMono-Medium.ttf") format("truetype"); font-weight: 500; font-display: swap; }
 :root {
-  --grund: #0b0b14;
-  --flaeche: #151526;
-  --linie: #2a2a45;
-  --text: #e6e6f0;
-  --leise: #8c8ca8;
-  --neon: #ff3cac;
-  --cyan: #2de2e6;
-  --rot: #ff4d4d;
-  --gruen: #4dff88;
+  --night-sky: #07040f;
+  --fog: #1a0b33;
+  --horizon-glow: #2e1a5c;
+  --sign-panel: #05030a;
+  --sidewalk: #2a2536;
+  --curb: #3a3448;
+  --text: #e9e4ff;
+  --leise: #8c84b0;
+  --neon: #ff2fd0;
+  --cyan: #22e7ff;
+  --gelb: #ffe14a;
+  --rot: #ff6a2a;
+  --gruen: #7cff4f;
+  --violett: #a05cff;
+  --glow-pink: 0 0 6px color-mix(in srgb, var(--neon) 70%, transparent);
+  --glow-cyan: 0 0 6px color-mix(in srgb, var(--cyan) 70%, transparent);
+  --mono: "Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--grund); color: var(--text); font: 14px/1.45 system-ui, sans-serif; }
-header { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; padding: .75rem 1.25rem; border-bottom: 1px solid var(--linie); }
-h1 { margin: 0; font-size: 1.15rem; color: var(--neon); letter-spacing: .04em; }
-h1 span { color: var(--cyan); font-weight: 400; }
-h2 { font-size: 1rem; color: var(--cyan); margin: 1.25rem 0 .5rem; }
-nav { display: flex; gap: .25rem; flex-wrap: wrap; flex: 1; }
-nav button.aktiv { border-color: var(--neon); color: var(--neon); }
-#sitzung { color: var(--leise); font-size: .85rem; }
-main { padding: 1rem 1.25rem 3rem; max-width: 1200px; }
-button, input, select { font: inherit; color: var(--text); background: var(--flaeche); border: 1px solid var(--linie); border-radius: 4px; padding: .3rem .6rem; }
-button { cursor: pointer; }
-button:hover { border-color: var(--cyan); }
-button.gefahr { border-color: var(--rot); color: var(--rot); }
+html, body { min-height: 100%; }
+body {
+  margin: 0;
+  color: var(--text);
+  font: 15px/1.55 "Plex Sans", system-ui, sans-serif;
+  background:
+    radial-gradient(ellipse at 50% -20%, var(--horizon-glow), transparent 60%),
+    linear-gradient(var(--night-sky), var(--sign-panel));
+  background-attachment: fixed;
+}
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(to bottom, transparent 0 2px, color-mix(in srgb, var(--sign-panel) 18%, transparent) 2px 3px);
+  z-index: 50;
+}
+header {
+  display: flex; flex-wrap: wrap; gap: 1rem; align-items: center;
+  padding: 10px 24px;
+  background: color-mix(in srgb, var(--sign-panel) 90%, transparent);
+  border-bottom: 2px solid var(--curb);
+  position: sticky; top: 0; z-index: 40;
+}
+.logo { display: flex; align-items: center; gap: 12px; color: var(--leise); font-size: 12px; text-transform: uppercase; letter-spacing: 2px; }
+.logo img { height: 40px; display: block; }
+h2 { font-size: 13px; font-weight: 500; color: var(--cyan); text-transform: uppercase; letter-spacing: 2px; margin: 1.6rem 0 .6rem; }
+nav { display: flex; gap: .3rem; flex-wrap: wrap; flex: 1; }
+nav button { border-color: transparent; background: transparent; border-bottom: 3px solid transparent; }
+nav button:hover { background: color-mix(in srgb, var(--fog) 60%, transparent); box-shadow: none; }
+nav button.aktiv { border-bottom-color: var(--neon); background: color-mix(in srgb, var(--neon) 18%, transparent); color: var(--text); }
+#sitzung { color: var(--leise); font-size: 12px; }
+main { padding: 1rem 24px 3rem; max-width: 1200px; }
+button, input, select { font: inherit; color: var(--text); background: var(--sign-panel); border: 2px solid var(--curb); padding: 6px 10px; }
+button {
+  cursor: pointer; font-weight: 500;
+  border-color: var(--cyan);
+  box-shadow: inset 0 0 8px color-mix(in srgb, var(--cyan) 25%, transparent);
+}
+button:hover { background: color-mix(in srgb, var(--cyan) 18%, var(--sign-panel)); box-shadow: var(--glow-cyan); }
+button.gefahr { border-color: var(--rot); color: var(--rot); box-shadow: inset 0 0 8px color-mix(in srgb, var(--rot) 25%, transparent); }
+button.gefahr:hover { background: color-mix(in srgb, var(--rot) 18%, var(--sign-panel)); }
+input:focus, select:focus { border-color: var(--neon); outline: none; box-shadow: var(--glow-pink); }
 form { display: flex; flex-wrap: wrap; gap: .6rem; align-items: end; }
-label { display: flex; flex-direction: column; gap: .2rem; color: var(--leise); font-size: .85rem; }
-table { width: 100%; border-collapse: collapse; margin: .5rem 0 1rem; }
-th, td { text-align: left; padding: .3rem .5rem; border-bottom: 1px solid var(--linie); vertical-align: top; }
-th { color: var(--leise); font-weight: 500; }
-td.zahl, th.zahl { text-align: right; font-variant-numeric: tabular-nums; }
-code { font-family: ui-monospace, monospace; color: var(--cyan); }
+label { display: flex; flex-direction: column; gap: .2rem; color: var(--leise); font-size: 13px; }
+table { width: 100%; border-collapse: collapse; margin: .5rem 0 1rem; font-size: 13px; }
+th, td { text-align: left; padding: 6px; vertical-align: top; }
+th { color: var(--leise); font-weight: 500; text-transform: uppercase; letter-spacing: 1px; font-size: 11px; border-bottom: 2px solid var(--curb); }
+td { border-bottom: 1px solid var(--sidewalk); }
+tr:hover td { background: color-mix(in srgb, var(--fog) 60%, transparent); }
+td.zahl, th.zahl { text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; }
+code { font-family: var(--mono); color: var(--cyan); }
 .leise { color: var(--leise); }
-.kacheln { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: .6rem; }
-.kachel { background: var(--flaeche); border: 1px solid var(--linie); border-radius: 6px; padding: .6rem .8rem; }
-.kachel b { display: block; font-size: 1.4rem; color: var(--cyan); }
+.kacheln { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; }
+.kachel {
+  background: color-mix(in srgb, var(--sign-panel) 92%, transparent);
+  border: 1px solid var(--curb); border-top: 2px solid var(--cyan);
+  padding: 10px 14px; color: var(--leise); font-size: 13px;
+}
+.kachel b { display: block; font-family: var(--mono); font-weight: 500; font-size: 26px; line-height: 1.2; color: var(--cyan); text-shadow: var(--glow-cyan); }
 .an { color: var(--gruen); }
 .aus { color: var(--leise); }
 .rot { color: var(--rot); }
-svg.verlauf { width: 100%; height: 120px; background: var(--flaeche); border: 1px solid var(--linie); border-radius: 6px; }
+svg.verlauf { width: 100%; height: 120px; background: color-mix(in srgb, var(--sign-panel) 92%, transparent); border: 1px solid var(--curb); border-top: 2px solid var(--cyan); }
 svg.verlauf polyline { fill: none; stroke-width: 1.5; }
 svg.verlauf .server { stroke: var(--cyan); }
 svg.verlauf .spieler { stroke: var(--neon); }
-#meldung { position: fixed; bottom: 1rem; right: 1rem; margin: 0; max-width: 28rem; }
-#meldung:not(:empty) { background: var(--flaeche); border: 1px solid var(--neon); padding: .5rem .8rem; border-radius: 6px; }
+#meldung { position: fixed; bottom: 1rem; right: 1rem; margin: 0; max-width: 28rem; z-index: 60; }
+#meldung:not(:empty) { background: var(--sign-panel); border: 2px solid var(--gruen); padding: 10px 14px; box-shadow: 0 0 12px color-mix(in srgb, var(--gruen) 40%, transparent); }
 .knoepfe { display: flex; gap: .3rem; flex-wrap: wrap; }
+@media (max-width: 640px) { header, main { padding-left: 12px; padding-right: 12px; } .logo img { height: 32px; } }

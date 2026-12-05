@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256"><defs><filter id="g" x="-20%" y="-40%" width="140%" height="180%"><feGaussianBlur stdDeviation="6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter><filter id="h" x="-20%" y="-60%" width="140%" height="220%"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
+<rect width="256" height="256" rx="40" fill="#07040f"/><rect x="14" y="14" width="228" height="228" rx="30" fill="none" stroke="#22e7ff" stroke-width="6" filter="url(#h)"/>
+<g fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M76 186 V70 L180 186 V70" stroke="#ff2fd0" stroke-width="20" filter="url(#g)"/><path d="M76 186 V70 L180 186 V70" stroke="#ffd9f7" stroke-width="7"/></g>
+</svg>

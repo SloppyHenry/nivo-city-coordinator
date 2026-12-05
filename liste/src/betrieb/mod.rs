@@ -88,6 +88,9 @@ pub fn router(b: Arc<Betrieb>) -> Router {
         .route("/", get(|| async { datei("text/html; charset=utf-8", include_str!("../../web/betrieb/index.html")) }))
         .route("/betrieb.js", get(|| async { datei("text/javascript", include_str!("../../web/betrieb/betrieb.js")) }))
         .route("/betrieb.css", get(|| async { datei("text/css", include_str!("../../web/betrieb/betrieb.css")) }))
+        .route("/bild/nivo_logo.svg", get(|| async { datei("image/svg+xml", include_str!("../../web/betrieb/bild/nivo_logo.svg")) }))
+        .route("/bild/nivo_icon.svg", get(|| async { datei("image/svg+xml", include_str!("../../web/betrieb/bild/nivo_icon.svg")) }))
+        .route("/schrift/{name}", get(schrift))
         .merge(api)
         .nest("/api", crate::admin::router(b.app.clone()))
         .fallback(|| async { (StatusCode::NOT_FOUND, Json(json!({"text": "Nicht gefunden."}))) })
@@ -97,6 +100,18 @@ pub fn router(b: Arc<Betrieb>) -> Router {
 
 fn datei(art: &'static str, inhalt: &'static str) -> Response {
     ([(header::CONTENT_TYPE, art)], inhalt).into_response()
+}
+
+/// Eingebaute Schriften (IBM Plex, OFL), wie im Spiel und in der Server-Verwaltung.
+async fn schrift(axum::extract::Path(name): axum::extract::Path<String>) -> Response {
+    let daten: &'static [u8] = match name.as_str() {
+        "IBMPlexSans-Regular.ttf" => include_bytes!("../../web/betrieb/schrift/IBMPlexSans-Regular.ttf"),
+        "IBMPlexSans-Medium.ttf" => include_bytes!("../../web/betrieb/schrift/IBMPlexSans-Medium.ttf"),
+        "IBMPlexMono-Regular.ttf" => include_bytes!("../../web/betrieb/schrift/IBMPlexMono-Regular.ttf"),
+        "IBMPlexMono-Medium.ttf" => include_bytes!("../../web/betrieb/schrift/IBMPlexMono-Medium.ttf"),
+        _ => return (StatusCode::NOT_FOUND, Json(json!({"text": "Nicht gefunden."}))).into_response(),
+    };
+    ([(header::CONTENT_TYPE, "font/ttf")], daten).into_response()
 }
 
 async fn zustand(State(b): State<Arc<Betrieb>>) -> Json<serde_json::Value> {
