@@ -1,0 +1,8 @@
+# Relay auf einem eigenen Server ohne Proxy davor (RELAY.md §8): Let's Encrypt auf 80/443.
+# In deploy/.env: RELAY_KONFIG=relay-eigen.toml; install.sh ergänzt dann
+# COMPOSE_FILE=docker-compose.yml:docker-compose.relay-eigen.yml (von Hand ebenso möglich).
+services:
+  relay:
+    ports:
+      - "${RELAY_EIGEN_BIND:-0.0.0.0}:80:80/tcp"
+      - "${RELAY_EIGEN_BIND:-0.0.0.0}:443:443/tcp"

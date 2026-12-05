@@ -62,16 +62,24 @@ pub fn sperrtext(k: &Konto, t: i64) -> Option<String> {
     })
 }
 
-/// Zielserver eines Tokens prüfen: leer oder eine `ws://`/`wss://`-Adresse.
-pub fn ziel_pruefen(server: &str) -> Result<(), Nein> {
+/// Präfix der Server mit ID (Fernzugang, RELAY.md); dahinter die Server-ID.
+pub const JOIN: &str = "nivo://join/";
+
+/// Zielserver eines Tokens prüfen und vereinheitlichen: leer, eine `ws://`/`wss://`-Adresse
+/// oder `nivo://join/<Server-ID>` (ID als Base32 oder Hex, Ergebnis immer Base32 klein).
+pub fn ziel(server: &str) -> Result<String, Nein> {
+    if let Some(id) = server.strip_prefix(JOIN) {
+        let id = crate::vermittlung::id_normal(id).ok_or_else(|| nein(400, "Server-ID ungültig"))?;
+        return Ok(format!("{JOIN}{id}"));
+    }
     let ok = server.is_empty()
         || (server.len() <= 200
             && ["ws://", "wss://"].iter().any(|p| server.starts_with(p))
             && !server.contains(char::is_whitespace));
     if ok {
-        Ok(())
+        Ok(server.to_string())
     } else {
-        Err(nein(400, "server muss eine ws:// oder wss://-Adresse sein"))
+        Err(nein(400, "server muss eine ws://-, wss://- oder nivo://join/-Adresse sein"))
     }
 }
 
@@ -91,7 +99,7 @@ pub fn registrieren(
     server: &str,
     t: i64,
 ) -> Result<String, Nein> {
-    ziel_pruefen(server)?;
+    let server = ziel(server)?;
     if !zugestimmt {
         return Err(nein(400, "Bitte den Datenschutzhinweis bestätigen (datenschutz: true)"));
     }
@@ -105,7 +113,7 @@ pub fn registrieren(
     db::protokollieren(&c, "konto", &format!("{name} registriert (#{id})"), t);
     db::angemeldet(&c, id, t).map_err(|_| nein(500, "Datenbankfehler"))?;
     let k = db::holen(&c, id).ok().flatten().ok_or_else(|| nein(500, "Datenbankfehler"))?;
-    Ok(token_fuer(z, &k, server, t))
+    Ok(token_fuer(z, &k, &server, t))
 }
 
 /// Prüft Name/E-Mail und Passwort, ohne die Sperre zu beachten.
@@ -120,15 +128,16 @@ pub fn anmelden_ohne_sperre(z: &Zentrale, wer: &str, passwort: &str, t: i64) -> 
     Ok(k)
 }
 
-/// Anmelden für den Server `server` (Adresse aus der Serverliste); das Token gilt nur dort.
+/// Anmelden für den Server `server` (Adresse aus der Serverliste oder `nivo://join/<id>`);
+/// das Token gilt nur dort.
 pub fn anmelden(z: &Zentrale, wer: &str, passwort: &str, server: &str, t: i64) -> Result<String, Nein> {
-    ziel_pruefen(server)?;
+    let server = ziel(server)?;
     let k = anmelden_ohne_sperre(z, wer, passwort, t)?;
     if let Some(s) = sperrtext(&k, t) {
         return Err(Nein(403, s));
     }
     db::angemeldet(&db::sperre(&z.db), k.id, t).map_err(|_| nein(500, "Datenbankfehler"))?;
-    Ok(token_fuer(z, &k, server, t))
+    Ok(token_fuer(z, &k, &server, t))
 }
 
 /// Neues Token gegen ein noch gültiges, für denselben Server (der Zielserver lässt sich
@@ -158,5 +167,22 @@ impl Konto {
             sperrgrund: String::new(),
             version: 0,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ziele_fuer_tokens() {
+        assert_eq!(ziel("").unwrap(), "");
+        assert_eq!(ziel("wss://a.example.org").unwrap(), "wss://a.example.org");
+        assert!(ziel("http://a.example.org").is_err());
+        assert!(ziel("nivo://join/kaputt").is_err());
+        let hex = "ab".repeat(32);
+        let id = crate::vermittlung::id_normal(&hex).unwrap();
+        assert_eq!(ziel(&format!("{JOIN}{hex}")).unwrap(), format!("{JOIN}{id}"), "Hex wird zu Base32");
+        assert_eq!(ziel(&format!("{JOIN}{}", id.to_uppercase())).unwrap(), format!("{JOIN}{id}"));
     }
 }

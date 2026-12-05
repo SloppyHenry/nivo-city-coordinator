@@ -8,11 +8,11 @@ use ratatui::widgets::{Block, Cell, Paragraph, Row, Sparkline, Table, TableState
 use ratatui::Frame;
 use serde_json::Value;
 
-const NEON: Color = Color::Rgb(255, 60, 200);
-const CYAN: Color = Color::Rgb(0, 230, 255);
-const ROT: Color = Color::Rgb(255, 80, 80);
+pub const NEON: Color = Color::Rgb(255, 60, 200);
+pub const CYAN: Color = Color::Rgb(0, 230, 255);
+pub const ROT: Color = Color::Rgb(255, 80, 80);
 
-fn s(v: &Value, k: &str) -> String {
+pub fn s(v: &Value, k: &str) -> String {
     match &v[k] {
         Value::String(t) => t.clone(),
         Value::Null => String::new(),
@@ -20,7 +20,7 @@ fn s(v: &Value, k: &str) -> String {
     }
 }
 
-fn n(v: &Value, k: &str) -> i64 {
+pub fn n(v: &Value, k: &str) -> i64 {
     v[k].as_i64().unwrap_or(0)
 }
 
@@ -43,6 +43,7 @@ pub fn zeichnen(f: &mut Frame, z: &Zustand) {
     match z.reiter {
         Reiter::Uebersicht => uebersicht(f, inhalt, z),
         Reiter::Server => server(f, inhalt, z),
+        Reiter::Ids => crate::ids::ids(f, inhalt, z),
         Reiter::Spieler => spieler(f, inhalt, z),
         Reiter::Protokoll => protokoll(f, inhalt, z, z.protokoll.len()),
     }
@@ -61,6 +62,7 @@ fn uebersicht(f: &mut Frame, r: Rect, z: &Zustand) {
     let st = &z.status;
     let werte = [
         ("Server aktiv", st["server"].as_array().map_or(0, |a| a.len() as i64), CYAN),
+        ("Server mit ID", st["server_ids"].as_array().map_or(0, |a| a.len() as i64), CYAN),
         ("Spieler online", n(st, "spieler_online"), CYAN),
         ("Konten", n(st, "konten"), NEON),
         ("neu (24 h)", n(st, "neu_24h"), NEON),
@@ -89,7 +91,7 @@ fn kurve(f: &mut Frame, r: Rect, punkte: &[&Value], spalte: usize, titel: &str, 
     f.render_widget(Sparkline::default().data(&daten).style(Style::new().fg(farbe)).block(block), r);
 }
 
-fn tabelle<'a>(
+pub fn tabelle<'a>(
     f: &mut Frame,
     r: Rect,
     titel: String,
@@ -143,6 +145,18 @@ fn server(f: &mut Frame, r: Rect, z: &Zustand) {
     let kopf = ["Name", "Spieler", "Adresse", "Karte", "Version", "PW", "Meldung"];
     let titel = format!(" {} Server aktiv · {} ", aktiv.len(), versionen(&aktiv, &s(&z.status, "neueste_version")));
     tabelle(f, r, titel, &kopf, zeilen, &breiten, z.auswahl);
+}
+
+/// Bytes lesbar: „12,3 MB“.
+pub fn bytes(b: i64) -> String {
+    let b = b.max(0) as f64;
+    let (wert, einheit) = match b {
+        x if x >= 1e9 => (x / 1e9, "GB"),
+        x if x >= 1e6 => (x / 1e6, "MB"),
+        x if x >= 1e3 => (x / 1e3, "kB"),
+        x => (x, "B"),
+    };
+    format!("{wert:.1} {einheit}").replace('.', ",")
 }
 
 fn spieler(f: &mut Frame, r: Rect, z: &Zustand) {
@@ -218,13 +232,17 @@ fn fusszeile(f: &mut Frame, r: Rect, z: &Zustand) {
             format!("{frage}: {}▌   (Enter bestätigen, Esc abbrechen)", z.eingabe)
         }
         (None, Reiter::Spieler) => {
-            "↑↓ wählen  / suchen  b sperren  u entsperren  x löschen  r neu laden  Tab/1-4 Reiter  q Ende".into()
-        }
-        (None, Reiter::Server) => {
-            "↑↓ wählen  b Server sperren  u entsperren  v Version veröffentlichen  r neu laden  Tab/1-4 Reiter  q Ende"
+            "↑↓ wählen  / suchen  b sperren  u entsperren  m Reset-Mail  x löschen  r neu laden  Tab/1-5 Reiter  q Ende"
                 .into()
         }
-        _ => "Tab/1-4 Reiter  r neu laden  q Ende   (aktualisiert alle 3 s)".into(),
+        (None, Reiter::Ids) => {
+            "↑↓ wählen  b Server-ID sperren  u entsperren  r neu laden  Tab/1-5 Reiter  q Ende".into()
+        }
+        (None, Reiter::Server) => {
+            "↑↓ wählen  b Server sperren  u entsperren  v Version veröffentlichen  r neu laden  Tab/1-5 Reiter  q Ende"
+                .into()
+        }
+        _ => "Tab/1-5 Reiter  r neu laden  q Ende   (aktualisiert alle 3 s)".into(),
     };
     let zeilen = vec![Line::from(z.meldung.clone()).fg(NEON), Line::from(hilfe).fg(Color::Gray)];
     f.render_widget(Paragraph::new(zeilen), r);
@@ -240,4 +258,13 @@ fn versionen(aktiv: &[Value], neueste: &str) -> String {
         zaehler.iter().rev().map(|(v, n)| format!("{}×{n}", if v.is_empty() { "?" } else { v })).collect();
     let neu = if neueste.is_empty() { "keine".into() } else { neueste.to_string() };
     format!("Versionen {} · veröffentlicht {neu} ", if liste.is_empty() { "–".into() } else { liste.join(", ") })
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn bytes_lesbar() {
+        assert_eq!(super::bytes(512), "512,0 B");
+        assert_eq!(super::bytes(12_300_000), "12,3 MB");
+    }
 }

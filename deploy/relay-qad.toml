@@ -1,0 +1,24 @@
+# Wie relay.toml (HTTP hinter dem TLS-Proxy), zusätzlich QUIC-Adressermittlung auf UDP 7842.
+# Der QUIC-Teil braucht ein Zertifikat für relay.nivo-game.de, dem Spiel und Verwaltungsdienst
+# vertrauen (z. B. Let's Encrypt per DNS-01), als default.crt/default.key in /zertifikate.
+# `dangerous_http_only` schaltet nur das eigene HTTPS ab (das macht der Proxy); iroh-relay
+# nennt das Feld intern, es ist aber das einzige Mittel für QAD ohne eigenes HTTPS.
+# Reloading: neue Zertifikate werden ohne Neustart übernommen.
+enable_relay = true
+http_bind_addr = "[::]:24573"
+enable_quic_addr_discovery = true
+enable_metrics = true
+metrics_bind_addr = "127.0.0.1:9090"
+
+[tls]
+quic_bind_addr = "[::]:7842"
+cert_mode = "Reloading"
+cert_dir = "/zertifikate"
+dangerous_http_only = true
+
+[limits.client.rx]
+bytes_per_second = 2000000
+max_burst_bytes = 4000000
+
+[access.http]
+url = "http://liste:24570/v1/relay/zugang"

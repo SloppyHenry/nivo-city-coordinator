@@ -1,0 +1,26 @@
+# iroh-relay 1.6 auf einem eigenen Server mit 80/443 (RELAY.md §8): eigenes TLS per
+# Let's Encrypt, QUIC-Adressermittlung auf UDP 7842. Auswahl: RELAY_KONFIG=relay-eigen.toml.
+# Die Zugangsprüfung fragt den Koordinator: gesperrte Server-IDs bekommen kein Relay.
+enable_relay = true
+http_bind_addr = "[::]:80"
+# QUIC-Adressermittlung (QAD) auf UDP 7842: Spiel und Server erfahren ihre öffentliche Adresse.
+enable_quic_addr_discovery = true
+enable_metrics = true
+metrics_bind_addr = "127.0.0.1:9090"
+
+[tls]
+https_bind_addr = "[::]:443"
+quic_bind_addr = "[::]:7842"
+hostname = "relay.nivo-game.de"
+cert_mode = "LetsEncrypt"
+cert_dir = "/zertifikate"
+# Kontakt für Let's Encrypt: in deploy/.env als IROH_RELAY_KONTAKT setzen und hier eintragen.
+contact = "admin@nivo-game.de"
+
+# Grenzen je Verbindung (RELAY.md §7: Vorschlag 2 MB/s, Spitze 4 MB/s).
+[limits.client.rx]
+bytes_per_second = 2000000
+max_burst_bytes = 4000000
+
+[access.http]
+url = "http://liste:24570/v1/relay/zugang"

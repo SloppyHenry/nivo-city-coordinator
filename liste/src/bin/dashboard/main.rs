@@ -3,6 +3,7 @@
 //! Standard http://127.0.0.1:24571, also aus dem Container heraus).
 mod ansicht;
 mod daten;
+mod ids;
 mod zustand;
 
 use ratatui::crossterm::event::{self, Event, KeyEventKind};

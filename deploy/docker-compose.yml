@@ -1,6 +1,9 @@
-# Koordinator (Serverliste, zentrale Konten). Start aus deploy/ (oder per deploy/install.sh):
+# Koordinator (Serverliste, zentrale Konten, Vermittlung) und Relay für nivo-game.de.
+# Start aus deploy/ (oder per deploy/install.sh):
 #   docker compose up -d --build
 # Dashboard: deploy/nivo-city-dashboard (bzw. docker exec -it nivo-city-koordinator nivo-city-dashboard)
+# Web-Dashboard: einmal `docker exec -it nivo-city-koordinator npv-liste betreiber`, dann per
+#   ssh -L 24572:127.0.0.1:24572 <server>  →  http://localhost:24572 (siehe docs/WEB_DASHBOARD.md)
 name: nivo-city-coordinator
 services:
   liste:
@@ -17,11 +20,47 @@ services:
       NPL_DB_SCHLUESSEL: ${NPL_DB_SCHLUESSEL:?NPL_DB_SCHLUESSEL fehlt in deploy/.env}
       NPL_PRUEFEN: ${NPL_PRUEFEN:-1}
       NPL_PRIVAT_ERLAUBT: ${NPL_PRIVAT_ERLAUBT:-0}
-      # IPs des Reverse-Proxys (Pangolin/Traefik), denen X-Forwarded-For geglaubt wird.
+      # IPs oder Netze des Reverse-Proxys (Pangolin/Traefik), denen X-Forwarded-For geglaubt
+      # wird, z. B. 172.16.0.0/12 für einen Proxy im Container (deploy/HTTPS.md).
       NPL_PROXY: ${NPL_PROXY:-}
+      # Relay für Server ohne eigenes (RELAY.md §8).
+      NPL_RELAY_URL: ${NPL_RELAY_URL:-https://relay.nivo-game.de}
+      # Web-Dashboard (docs/WEB_DASHBOARD.md). Im Container offen, nach außen nur auf
+      # 127.0.0.1 des Hosts; erlaubt sind nur Loopback und das Docker-Netz (Weg vom Host).
+      NPL_WEB: ${NPL_WEB:-0.0.0.0:24572}
+      NPL_WEB_ERLAUBT: ${NPL_WEB_ERLAUBT:-127.0.0.0/8,::1/128,172.16.0.0/12}
+      NPL_WEB_HOSTS: ${NPL_WEB_HOSTS:-}
     ports:
       - "${NPL_BIND:-0.0.0.0}:${NPL_PORT:-24570}:24570"
+      # Nie öffentlich binden: Zugang nur über SSH-Tunnel.
+      - "127.0.0.1:${NPL_WEB_PORT:-24572}:24572"
     volumes:
       # Konten-Datenbank und Token-Schlüssel im Host-Ordner: sichern!
       # Der Ordner muss uid 10001 (neon) gehören.
       - "${NPL_DATENORDNER:-/nivo-city-coordinator/daten}:/data"
+
+  # iroh-relay (RELAY.md §8): nur Rückfall, wenn Hole Punching scheitert.
+  # Übergang auf nahero.de (deploy/HTTPS.md): Pangolin macht TLS für relay.nivo-game.de und
+  # reicht an 127.0.0.1:24573 weiter. Varianten über RELAY_KONFIG:
+  #   relay.toml (Standard)  nur HTTP, keine QUIC-Adressermittlung (QAD)
+  #   relay-qad.toml         zusätzlich QAD auf 7842/udp; Zertifikat für relay.nivo-game.de
+  #                          als default.crt/default.key im Zertifikatsordner nötig
+  #   relay-eigen.toml       eigener Server mit 80/443: zusätzlich -f docker-compose.relay-eigen.yml
+  relay:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.relay
+    image: nivo-city-relay:latest
+    container_name: nivo-city-relay
+    init: true
+    restart: unless-stopped
+    profiles: ["relay"]
+    depends_on: [liste]
+    command: ["/etc/iroh-relay/${RELAY_KONFIG:-relay.toml}"]
+    ports:
+      # Nur für den Proxy auf demselben Rechner; nie öffentlich (kein eigenes TLS).
+      - "${RELAY_BIND:-127.0.0.1}:${RELAY_PORT:-24573}:24573/tcp"
+      # QAD (nur mit relay-qad.toml/relay-eigen.toml in Betrieb, sonst ungenutzt).
+      - "${RELAY_UDP_BIND:-0.0.0.0}:7842:7842/udp"
+    volumes:
+      - "${RELAY_ZERTIFIKATE:-/nivo-city-coordinator/relay}:/zertifikate"

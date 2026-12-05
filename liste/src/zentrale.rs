@@ -17,9 +17,16 @@ pub struct Zentrale {
     pub daten: String,
     /// Rohschlüssel der Datenbank (für verschlüsselte Sicherungen); `None` = Klartext.
     pub db_roh: Option<String>,
+    /// Server-IDs, Einladungscodes, Auflösung (`vermittlung`).
+    pub vermittlung: Mutex<crate::vermittlung::Vermittlung>,
+    /// Relay für Server, die keines melden (`NPL_RELAY_URL`).
+    pub relay: String,
 }
 
 pub type App = Arc<Zentrale>;
+
+/// Standard-Relay (RELAY.md §8).
+pub const STANDARD_RELAY: &str = "https://relay.nivo-game.de";
 
 /// Anmeldeversuche je IP und Minute.
 const VERSUCHE_JE_MINUTE: u32 = 10;
@@ -42,6 +49,8 @@ impl Zentrale {
 
     pub fn mit(db: db::Db, schluessel: SigningKey, daten: &str, roh: Option<String>) -> App {
         let mut liste = Liste::default();
+        let mut vermittlung = crate::vermittlung::Vermittlung::default();
+        vermittlung.laden(db::codes(&db::sperre(&db)).unwrap_or_default());
         if let Ok(v) = db::gesperrte_server(&db::sperre(&db)) {
             liste.gesperrt = v.into_iter().map(|(a, _, _)| a).collect();
         }
@@ -54,6 +63,8 @@ impl Zentrale {
             start: crate::jetzt(),
             daten: daten.to_string(),
             db_roh: roh,
+            vermittlung: Mutex::new(vermittlung),
+            relay: std::env::var("NPL_RELAY_URL").unwrap_or_else(|_| STANDARD_RELAY.into()),
         })
     }
 
@@ -66,10 +77,20 @@ impl Zentrale {
         e.1 <= VERSUCHE_JE_MINUTE
     }
 
+    pub fn vermittlung(&self) -> std::sync::MutexGuard<'_, crate::vermittlung::Vermittlung> {
+        self.vermittlung.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Gesperrte Adressen und Server-IDs.
+    pub fn gesperrt(&self) -> std::collections::HashSet<String> {
+        self.liste.lock().unwrap_or_else(|e| e.into_inner()).gesperrt.clone()
+    }
+
     /// Messpunkt für den Verlauf: aktive Server und Spieler online.
     pub fn messen(&self, t: i64) {
         let alle = self.liste.lock().unwrap_or_else(|e| e.into_inner()).alle(t);
-        let spieler: i64 = alle.iter().map(|e| e.spieler).sum();
-        db::messen(&db::sperre(&self.db), alle.len() as i64, spieler, t);
+        let ids = self.vermittlung().alle(t);
+        let spieler: i64 = alle.iter().map(|e| e.spieler).sum::<i64>() + ids.iter().map(|a| a.spieler).sum::<i64>();
+        db::messen(&db::sperre(&self.db), (alle.len() + ids.len()) as i64, spieler, t);
     }
 }

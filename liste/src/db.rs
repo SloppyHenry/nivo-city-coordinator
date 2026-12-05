@@ -29,6 +29,9 @@ CREATE TABLE IF NOT EXISTS einstellungen (name TEXT PRIMARY KEY, wert TEXT NOT N
 CREATE TABLE IF NOT EXISTS versionen (
   tag INTEGER NOT NULL, adresse TEXT NOT NULL, version TEXT NOT NULL, PRIMARY KEY (tag, adresse)
 );
+CREATE TABLE IF NOT EXISTS server_codes (
+  id TEXT PRIMARY KEY, code TEXT NOT NULL UNIQUE, zeit INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS server_sperren (
   adresse TEXT PRIMARY KEY, grund TEXT NOT NULL, zeit INTEGER NOT NULL
 );
@@ -262,5 +265,17 @@ pub fn versionsverlauf(c: &Connection, seit: i64) -> rusqlite::Result<Vec<(i64, 
         "SELECT tag, version, COUNT(*) FROM versionen WHERE tag >= ?1 GROUP BY tag, version ORDER BY tag, version",
     )?;
     let v = s.query_map([seit], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect();
+    v
+}
+
+/// Einladungscode einer Server-ID speichern (ersetzt den alten).
+pub fn code_speichern(c: &Connection, id: &str, code: &str, t: i64) -> rusqlite::Result<()> {
+    c.execute("INSERT OR REPLACE INTO server_codes VALUES (?1, ?2, ?3)", params![id, code, t]).map(|_| ())
+}
+
+/// Alle (ID, Code).
+pub fn codes(c: &Connection) -> rusqlite::Result<Vec<(String, String)>> {
+    let mut s = c.prepare("SELECT id, code FROM server_codes")?;
+    let v = s.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect();
     v
 }
